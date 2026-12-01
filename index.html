@@ -12,7 +12,7 @@
 </head>
 <body>
   <main id="viewport" aria-label="Label installation animation">
-    <canvas id="scene" role="img" aria-label="Animated label installation. Drag with a mouse or finger to look around; release to return to the automatic view. Playback continues while dragging."></canvas>
+    <canvas id="scene" role="img" aria-label="Animated Zebra ZT411 direct thermal label installation. Drag with a mouse or finger to look around; release to return to the automatic view. Playback continues while dragging."></canvas>
     <div id="loading" aria-label="Loading animation"><span></span></div>
     <div id="error" role="alert" hidden></div>
     <nav class="controls" aria-label="Animation playback">
@@ -22,14 +22,13 @@
   </main>
   <noscript>Please enable JavaScript to play this animation.</noscript>
   <script>
-    // This is installed BEFORE the player, so failed boot never leaves a spinner.
     window.guideBootFailure=function(message){var el=document.getElementById('error');document.getElementById('loading').hidden=true;el.hidden=false;el.textContent='3D animation could not start. '+message;};
     window.addEventListener('error',function(event){window.guideBootFailure(event.message||'Please reload this page.');});
     window.addEventListener('unhandledrejection',function(event){window.guideBootFailure(event.reason&&event.reason.message||'Please reload this page.');});
   </script>
   <script>
 (()=>{
-// Three.js r169 — MIT. See vendor/THREE-LICENSE.txt.
+// Three.js r169 — MIT.
 const THREE=(()=>{/**
  * @license
  * Copyright 2010-2024 Three.js Authors
@@ -46,11 +45,10 @@ const AUTO_FEED_DISTANCE=LABEL_PITCH*AUTO_FEED_LABELS;
 
 return {LABEL_PITCH,AUTO_FEED_LABELS,AUTO_FEED_DISTANCE};
 })();
+
 const {AnimationClock,sampleTimeline,DURATION,STEPS,ramp}=(()=>{
 
-// One deterministic clock drives mechanics, camera and display. Only the
-// review between finished threading and head closure is shortened in this
-// version. It traverses the original camera path in exactly four seconds.
+// One deterministic clock drives mechanics, camera and display.
 const REFERENCE_END=79,OTHER_TIME_SCALE=.75;
 const PRESERVED_FEED_WINDOWS=[[32,49],[75.22,77.35]];
 function scheduleTime(referenceTime){
@@ -97,9 +95,6 @@ const ease=t=>{t=clamp(t);return t*t*t*(t*(t*6-15)+10);};
 const ramp=(t,a,b)=>ease((t-a)/(b-a));
 const wrapTime=t=>((t%DURATION)+DURATION)%DURATION;
 function stepAt(t){const i=STEPS.findIndex(s=>t<s.end);return i<0?STEPS.length-1:i;}
-// Bounds [minX,minY,minZ,maxX,maxY,maxZ] frame relevant geometry. Loading and
-// threading preserve the previous SIDE camera angle on both phone and desktop.
-// Portrait fitting changes framing, not the direction from which the path is seen.
 const SHOTS=[
   {t:0,p:[-8.8,5,8],m:[-11,10,4],b:[-3.2,-.15,-1.9,2.75,4,1.7]},
   {t:6.5,p:[-8,7.5,9],m:[-11,11,5],b:[-3.2,-.15,-4.2,2.75,8.1,1.7]},
@@ -119,16 +114,12 @@ const SHOTS=[
   {t:80,p:[-8.8,5,8],m:[-11,10,4],b:[-3.2,-.15,-1.9,2.75,4,1.7]}
 ];
 function referenceCameraAt(t){let i=0;while(i<SHOTS.length-2&&t>SHOTS[i+1].t)i++;const a=SHOTS[i],b=SHOTS[i+1],p=ramp(t,a.t,b.t);const blend=key=>a[key].map((v,j)=>lerp(v,b[key][j],p));return {position:blend('p'),portrait:blend('m'),bounds:blend('b')};}
-function cameraAt(t){return referenceCameraAt(toReferenceTime(clamp(t,0,DURATION)));}
 function sampleTimeline(t){
   const playbackTime=clamp(t,0,DURATION);
   t=toReferenceTime(playbackTime);
-  // One actuator, not two sequential actions: turning the handle closes the head.
   const actuator=ramp(t,9.5,14)*(1-ramp(t,61.5,68.5));
   const paper=ramp(t,32,49);
   const pausePress=ramp(t,75,75.16)*(1-ramp(t,75.42,75.60));
-  // One PAUSE press, then two automatic advances, one label pitch each.
-  // Start after the physical key has returned; no second press is shown.
   const feed=LABEL_PITCH*(ramp(t,75.68,76.35)+ramp(t,76.48,77.35));
   return {t:playbackTime,referenceTime:t,holding:playbackTime>=MOTION_DURATION,step:stepAt(playbackTime),cover:ramp(t,1.3,7.2)*(1-ramp(t,70.5,75)),head:actuator,lever:actuator,
     newIn:ramp(t,20,24.5),rollSeat:ramp(t,25,27),newVisible:t>=18,paper,feed,pausePress,guide:.8525,
@@ -146,195 +137,347 @@ class AnimationClock{
 
 return {AnimationClock,sampleTimeline,DURATION,STEPS,ramp};
 })();
+
 const {createFrontPanel}=(()=>{
 
+// Zebra ZT411 photo-referenced front fascia:
+// - Left control column: 5 backlit status LEDs, flush 4.3" color touchscreen,
+//   3 sculpted physical keys (PAUSE / FEED / CANCEL), Dual USB Host ports.
+// - Right upper media hood (moves with top cover leaf): contoured matte charcoal
+//   bezel with Zebra ZT411 branding & beveled media-exit brow.
+// - Right lower front cover (fixed): smooth tear-off front cover with recessed
+//   media-exit throat lip & optional media-handling knockout seam.
+const COLUMN_FRONT=-2.85,FASCIA=-2.872,COLUMN=-1.25;
+const microGrain=(()=>{
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const g=c.getContext('2d'),d=g.createImageData(128,128);
+  for(let i=0;i<d.data.length;i+=4){
+    const v=122+(Math.random()*14|0);
+    d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;
+  }
+  g.putImageData(d,0,0);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);return t;
+})();
 
-// Front fascia proportions referenced to Zebra's front and control-panel photos.
-// Everything, including screen artwork, is generated in code; no photo is mapped
-// onto the printer. The controls here are illustration geometry, not clickable UI.
-const COLUMN_FRONT=-2.85,FASCIA=-2.873,COLUMN=-1.25;
-function mat(color,metalness=0){return new THREE.MeshStandardMaterial({color,roughness:.72,metalness});}
-function roundedShape(w,h,r,cx=0,cy=0) {
+function absMat(color,roughness=.58,metalness=.06){
+  return new THREE.MeshStandardMaterial({color,roughness,metalness,bumpMap:microGrain,bumpScale:.0035});
+}
+function smoothMat(color,roughness=.36,metalness=.15){
+  return new THREE.MeshStandardMaterial({color,roughness,metalness});
+}
+function roundedShape(w,h,r,cx=0,cy=0){
   const s=new THREE.Shape(),x=cx-w/2,y=cy-h/2;
+  r=Math.min(r,w/2-.001,h/2-.001);
   s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);
   s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
   s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);
   s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;
 }
-function slab(parent,w,h,depth,x,y,z,color,r=.04,opening=null) {
+function slab(parent,w,h,depth,x,y,z,materialOrColor,r=.04,opening=null,bevel=0){
   const shape=roundedShape(w,h,r);
-  if(opening)shape.holes.push(roundedShape(opening.width,opening.height,opening.radius??.008,0,opening.centerY-y));
-  const mesh=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:5}),mat(color));
-  mesh.rotation.y=-Math.PI/2;mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+  if(opening)shape.holes.push(roundedShape(opening.width,opening.height,opening.radius??.01,0,opening.centerY-y));
+  const opts=bevel>0
+    ?{depth:Math.max(.004,depth-bevel*2),bevelEnabled:true,bevelSize:bevel,bevelThickness:bevel,bevelSegments:3,curveSegments:8}
+    :{depth,bevelEnabled:false,curveSegments:8};
+  const geo=new THREE.ExtrudeGeometry(shape,opts);
+  if(bevel>0)geo.translate(0,0,bevel);
+  const mat=typeof materialOrColor==='number'?absMat(materialOrColor):materialOrColor;
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.rotation.y=-Math.PI/2;mesh.position.set(x,y,z);
+  mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
-function texture(w,h,draw) {
+function texture(w,h,draw){
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;draw(canvas.getContext('2d'),w,h);
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;return map;
 }
-function plane(parent,w,h,x,y,z,map,unlit=false) {
-  const material=unlit?new THREE.MeshBasicMaterial({map}):new THREE.MeshStandardMaterial({map,roughness:.83,metalness:0});
-  // Decals sit on their physical surface, with depth bias instead of a visible
-  // air gap. They neither fight the backing face nor create transparent layers.
-  material.polygonOffset=true;material.polygonOffsetFactor=-2;material.polygonOffsetUnits=-2;material.depthWrite=false;
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h,Math.max(1,Math.round(w*20)),Math.max(1,Math.round(h*20))),material);mesh.rotation.y=-Math.PI/2;mesh.position.set(x,y,z);mesh.renderOrder=10;parent.add(mesh);return mesh;
+function plane(parent,w,h,x,y,z,map,unlit=false,transparent=false){
+  const material=unlit
+    ?new THREE.MeshBasicMaterial({map,transparent})
+    :new THREE.MeshStandardMaterial({map,roughness:.54,metalness:.06,transparent});
+  material.polygonOffset=true;material.polygonOffsetFactor=-2;material.polygonOffsetUnits=-2;
+  if(transparent)material.depthWrite=false;
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);
+  mesh.rotation.y=-Math.PI/2;mesh.position.set(x,y,z);mesh.renderOrder=10;parent.add(mesh);return mesh;
 }
-function textMap(text,color='#d0d5d4',bg='#41474c',font='500 35px Arial') {
-  return texture(600,90,(ctx,w,h)=>{ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);ctx.fillStyle=color;ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,w/2,h/2);});
-}
-function slashBadge(ctx) {
-  ctx.fillStyle='#ffffff';
-  for(let i=0;i<3;i++){
-    const x=15+i*23;
-    ctx.beginPath();ctx.moveTo(x,77);ctx.lineTo(x+19,23);ctx.lineTo(x+28,23);ctx.lineTo(x+9,77);ctx.closePath();ctx.fill();
-  }
-}
-function drawMiniPrinter(ctx,x,y,scale=1) {
+function drawMiniPrinter(ctx,x,y,scale=1,open=false){
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-  ctx.fillStyle='#c5cdce';ctx.beginPath();ctx.moveTo(-112,-53);ctx.lineTo(29,-75);ctx.lineTo(111,-39);ctx.lineTo(-26,-18);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#a5aeb5';ctx.beginPath();ctx.moveTo(-112,-53);ctx.lineTo(-26,-18);ctx.lineTo(-26,104);ctx.lineTo(-112,67);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#293d56';ctx.beginPath();ctx.moveTo(-26,-18);ctx.lineTo(111,-39);ctx.lineTo(111,75);ctx.lineTo(-26,104);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#72bed4';ctx.fillRect(-12,5,25,57);ctx.fillStyle='#171e2a';ctx.fillRect(33,23,66,35);
-  ctx.fillStyle='#e9eeec';ctx.beginPath();ctx.moveTo(34,49);ctx.lineTo(94,39);ctx.lineTo(94,68);ctx.lineTo(34,80);ctx.closePath();ctx.fill();ctx.restore();
+  // Subtle shadow
+  ctx.fillStyle='rgba(0,0,0,0.16)';ctx.beginPath();ctx.ellipse(0,92,102,16,0,0,Math.PI*2);ctx.fill();
+  // Top & left metallic body
+  ctx.fillStyle='#bcc4c8';ctx.beginPath();ctx.moveTo(-108,-46);ctx.lineTo(28,-68);ctx.lineTo(106,-36);ctx.lineTo(-26,-16);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#8c969c';ctx.beginPath();ctx.moveTo(-108,-46);ctx.lineTo(-26,-16);ctx.lineTo(-26,90);ctx.lineTo(-108,58);ctx.closePath();ctx.fill();
+  // Front charcoal face
+  ctx.fillStyle='#2b333b';ctx.beginPath();ctx.moveTo(-26,-16);ctx.lineTo(106,-36);ctx.lineTo(106,68);ctx.lineTo(-26,90);ctx.closePath();ctx.fill();
+  // Mini LCD
+  ctx.fillStyle=open?'#e06b58':'#5cc2e0';ctx.fillRect(-14,2,24,48);
+  // Media exit mouth & label
+  ctx.fillStyle='#151a20';ctx.fillRect(28,18,68,26);
+  ctx.fillStyle='#f6f7f2';ctx.beginPath();ctx.moveTo(31,34);ctx.lineTo(90,25);ctx.lineTo(90,56);ctx.lineTo(31,66);ctx.closePath();ctx.fill();
+  // Open head highlight
+  if(open){ctx.strokeStyle='#f5c43d';ctx.lineWidth=4;ctx.strokeRect(24,-10,76,40);}
+  ctx.restore();
 }
-function createFrontPanel() {
+function createFrontPanel(){
   const root=new THREE.Group();root.name='ZT411 photo-referenced front fascia';
-  const hood=new THREE.Group();hood.name='Front media hood attached to folding access cover';root.add(hood);
-  // Left control column, right media hood, and separate lower tear-off panel.
-  slab(root,1.10,3.43,.31,-2.54,2.02,COLUMN,0x555d62,.075);
-  const fascia=slab(root,.955,2.58,.025,-2.848,2.36,COLUMN,0x41474c,.024,{width:.758,height:1.200,centerY:2.62,radius:.018});fascia.name='Control fascia mounting surface';
-  const upperHood=slab(hood,2.075,1.64,.30,-2.54,2.93,.3375,0x4d555a,.075);upperHood.name='Non-overlapping upper media hood';
-  // A thin horizontal break below the upper hood matches the real front profile.
-  const hoodLip=slab(hood,2.065,.24,.26,-2.54,1.99,.3375,0x50585d,.025);hoodLip.name='Non-overlapping media hood lip';
-  const lowerPanel=slab(root,2.075,.96,.30,-2.54,1.06,.3375,0x4c545a,.035);lowerPanel.name='Non-overlapping lower front panel';
-  for(let i=0;i<7;i++)slab(root,.025,.76,.028,-2.839,1.11,-.51+i*.28,0x343c42,.012);
-  const bottomPanel=slab(root,2.075,.38,.30,-2.54,.39,.3375,0x51595f,.025);bottomPanel.name='Non-overlapping bottom front panel';
-  // USB cover on the lower part of the control column.
-  slab(root,.32,.36,.016,COLUMN_FRONT+.001,.67,COLUMN,0x353e44,.035);
-  plane(root,.23,.14,COLUMN_FRONT-.0156,.67,COLUMN,textMap('USB','#89969b','#353e44','500 36px Arial'));
-  // Generic mark: three white diagonal slashes in place of the animal logo.
-  slab(hood,.32,.32,.018,-2.839,2.96,.36,0x353d42,.055);
-  const emblem=plane(hood,.29,.29,-2.8576,2.96,.36,texture(100,100,ctx=>{ctx.fillStyle='#353d42';ctx.fillRect(0,0,100,100);slashBadge(ctx);}));emblem.name='Three white diagonal slashes emblem';
-  plane(hood,.62,.093,-2.8576,2.66,.36,textMap('ZT411','#cfd5d4','#4d555a','600 46px Arial'));
+  const hood=new THREE.Group();hood.name='Front upper media hood attached to cover';root.add(hood);
 
+  const charcoal=absMat(0x33393f,.58,.08);
+  const charcoalDark=absMat(0x252a2f,.52,.08);
+  const glossBlack=smoothMat(0x161a1e,.16,.14);
+  const chrome=smoothMat(0xcbd2d6,.22,.82);
+  const seamMat=absMat(0x181c20,.7,.05);
+
+  // ---- 1. Left Control Column (fixed to electronics housing) ----
+  slab(root,1.08,3.44,.31,-2.54,2.02,COLUMN,charcoal,.065,null,.018);
+  // Subtle recessed dark bezel panel on front of control column
+  const fascia=slab(root,.94,2.62,.024,-2.848,2.38,COLUMN,charcoalDark,.028,{width:.736,height:1.175,centerY:2.60,radius:.018},.005);
+  fascia.name='Control fascia mounting surface';
+
+  // ---- 2. Status LED Header (5 icons + backlit LED lens bars) ----
   const labels=['STATUS','PAUSE','DATA','SUPPLIES','NETWORK'];
+  const headerTex=texture(768,160,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    const xs=[82,233,384,535,686];
+    labels.forEach((lbl,i)=>{
+      const x=xs[i];
+      // Crisp micro icon above label
+      ctx.strokeStyle='#cbd3d6';ctx.fillStyle='#cbd3d6';ctx.lineWidth=3.2;
+      if(i===0){ctx.beginPath();ctx.arc(x,42,10,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(x-4,42);ctx.lineTo(x-1,46);ctx.lineTo(x+5,37);ctx.stroke();}
+      if(i===1){ctx.fillRect(x-7,33,4.5,18);ctx.fillRect(x+2.5,33,4.5,18);}
+      if(i===2){ctx.beginPath();ctx.moveTo(x-10,38);ctx.lineTo(x+10,38);ctx.moveTo(x+4,32);ctx.lineTo(x+10,38);ctx.lineTo(x+4,44);ctx.moveTo(x+10,48);ctx.lineTo(x-10,48);ctx.moveTo(x-4,42);ctx.lineTo(x-10,48);ctx.lineTo(x-4,54);ctx.stroke();}
+      if(i===3){ctx.strokeRect(x-9,33,18,18);ctx.beginPath();ctx.moveTo(x-9,42);ctx.lineTo(x+9,42);ctx.stroke();}
+      if(i===4){ctx.strokeRect(x-5,31,10,8);ctx.beginPath();ctx.moveTo(x,39);ctx.lineTo(x,47);ctx.moveTo(x-10,47);ctx.lineTo(x+10,47);ctx.stroke();ctx.fillRect(x-13,47,6,6);ctx.fillRect(x+7,47,6,6);}
+      ctx.fillStyle='#edf2f4';ctx.font='700 25px Arial';ctx.fillText(lbl,x,130);
+    });
+  });
+  plane(root,.90,.195,FASCIA-.0012,3.445,COLUMN,headerTex,false,true);
+
   const leds=[];
   labels.forEach((label,i)=>{
-    const z=COLUMN-.37+i*.185;
-    plane(root,.17,.055,FASCIA-.0006,3.392,z,textMap(label,'#d0d5d4','#41474c','500 29px Arial'));
-    const mesh=slab(root,.035,.037,.007,FASCIA+.001,3.475,z,0x404b4b,.008);mesh.name=`Mounted ${label} indicator`;
+    const z=COLUMN-.35+i*.175;
+    // Recessed dark lens collar
+    slab(root,.068,.034,.008,FASCIA+.002,3.445,z,glossBlack,.012);
+    // Glowing LED bar lens
+    const ledMat=new THREE.MeshStandardMaterial({color:0x364044,roughness:.25,metalness:.1,emissive:0x000000,emissiveIntensity:0});
+    const mesh=slab(root,.054,.022,.008,FASCIA-.002,3.445,z,ledMat,.008);
+    mesh.name=`Mounted ${label} indicator`;
     leds.push(mesh);
   });
-  // The fascia has a real opening. Both the inset bezel and screen sit BEHIND
-  // its front face; the dark backing closes the pocket ahead of the chassis.
-  const screenBezel=slab(root,.758,1.200,.014,FASCIA+.015,2.62,COLUMN,0x2b3238,.018,{width:.704,height:1.124,centerY:2.62,radius:.006});screenBezel.name='Inset screen pocket bezel';
-  const screenBack=plane(root,.735,1.175,FASCIA+.020,2.62,COLUMN,texture(10,10,ctx=>{ctx.fillStyle='#151c20';ctx.fillRect(0,0,10,10);}));screenBack.name='Screen pocket backing';
-  const screenCanvas=document.createElement('canvas');screenCanvas.width=480;screenCanvas.height=800;
+
+  // ---- 3. Flush 4.3-inch Portrait Touchscreen ----
+  const screenBezel=slab(root,.736,1.175,.016,FASCIA+.016,2.60,COLUMN,glossBlack,.018,{width:.682,height:1.102,centerY:2.60,radius:.008});
+  screenBezel.name='Inset screen pocket bezel';
+  const screenBack=plane(root,.72,1.15,FASCIA+.020,2.60,COLUMN,texture(16,16,ctx=>{ctx.fillStyle='#101518';ctx.fillRect(0,0,16,16);}));
+  screenBack.name='Screen pocket backing';
+  const screenCanvas=document.createElement('canvas');screenCanvas.width=512;screenCanvas.height=820;
   const screenTexture=new THREE.CanvasTexture(screenCanvas);screenTexture.colorSpace=THREE.SRGBColorSpace;screenTexture.anisotropy=8;
-  const display=plane(root,.690,1.110,FASCIA+.0135,2.62,COLUMN,screenTexture,true);
+  const display=plane(root,.678,1.096,FASCIA+.0125,2.60,COLUMN,screenTexture,true);
   display.name='Portrait 4.3-inch touchscreen';
 
+  // ---- 4. Three Sculpted Tactile Control Keys (PAUSE / FEED / CANCEL) ----
   const buttons=[],keys=[];
   ['PAUSE','FEED','CANCEL'].forEach((label,i)=>{
-    const z=COLUMN+(i-1)*.30;
+    const z=COLUMN+(i-1)*.295;
+    // Recessed dark key well
+    slab(root,.256,.162,.012,FASCIA+.006,1.676,z,glossBlack,.022);
     const key=new THREE.Group();key.name=`Mounted ${label} key`;root.add(key);keys.push(key);
-    const button=slab(key,.237,.144,.032,FASCIA+.002,1.676,z,0xc1c8c7,.017);button.name=`${label} key cap`;buttons.push(button);
-    const icon=plane(key,.206,.116,FASCIA-.0306,1.676,z,texture(200,100,(ctx,w,h)=>{
-      ctx.fillStyle='#c1c8c7';ctx.fillRect(0,0,w,h);ctx.fillStyle='#343d40';ctx.strokeStyle='#343d40';
-      if(i===0){ctx.fillRect(74,22,16,56);ctx.fillRect(110,22,16,56);}
-      if(i===1){for(const [x,y,r] of [[72,38,11],[101,27,10],[129,41,10],[115,67,12],[84,66,10]]){ctx.beginPath();ctx.ellipse(x,y,r*.65,r,Math.PI/5,0,Math.PI*2);ctx.fill();}}
-      if(i===2){ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(78,27);ctx.lineTo(122,73);ctx.moveTo(122,27);ctx.lineTo(78,73);ctx.stroke();}
-    }));icon.name=`${label} key face icon`;icon.userData.flat=true;
-    plane(root,.25,.059,FASCIA-.0006,1.494,z,textMap(label,'#d0d5d4','#41474c','500 35px Arial'));
+    const keyMat=smoothMat(0xbcc4c6,.38,.18);
+    const button=slab(key,.228,.134,.032,FASCIA+.002,1.676,z,keyMat,.018,null,.006);
+    button.name=`${label} key cap`;buttons.push(button);
+    const icon=plane(key,.196,.108,FASCIA-.0306,1.676,z,texture(220,120,(ctx,w,h)=>{
+      ctx.clearRect(0,0,w,h);ctx.fillStyle='#242c30';ctx.strokeStyle='#242c30';
+      if(i===0){
+        // PAUSE: crisp twin bars
+        ctx.fillRect(82,28,18,64);ctx.fillRect(120,28,18,64);
+      }
+      if(i===1){
+        // FEED: authentic Zebra label-sheet advance icon (rounded label + feed arrow)
+        ctx.lineWidth=7;ctx.lineJoin='round';ctx.lineCap='round';
+        ctx.strokeRect(58,28,62,64);
+        ctx.beginPath();ctx.moveTo(72,46);ctx.lineTo(106,46);ctx.moveTo(72,62);ctx.lineTo(106,62);ctx.moveTo(72,78);ctx.lineTo(94,78);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(132,60);ctx.lineTo(166,60);ctx.moveTo(150,43);ctx.lineTo(167,60);ctx.lineTo(150,77);ctx.stroke();
+      }
+      if(i===2){
+        // CANCEL: crisp bold X
+        ctx.lineWidth=13;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(84,32);ctx.lineTo(136,88);ctx.moveTo(136,32);ctx.lineTo(84,88);ctx.stroke();
+      }
+    }),false,true);
+    icon.name=`${label} key face icon`;
   });
-  const markings=plane(root,.73,.11,FASCIA-.0006,1.265,COLUMN,texture(850,128,(ctx,w,h)=>{
-    ctx.fillStyle='#41474c';ctx.fillRect(0,0,w,h);ctx.fillStyle='#ffffff';
-    for(let i=0;i<5;i++)ctx.fillRect(15+i*72,39,60,60);
-    for(let i=0;i<5;i++)ctx.fillRect(570+i*54,54,43,43);
-  }));markings.name='Two groups of five white square markings';
-  const cuePoints=[[-.135,-.085],[.135,-.085],[.135,.085],[-.135,.085]].map(([z,y])=>new THREE.Vector3(FASCIA-.032,1.676+y,COLUMN-.30+z));
-  const pauseCue=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(cuePoints),new THREE.LineBasicMaterial({color:0xe9bf4b}));pauseCue.visible=false;root.add(pauseCue);
+  // Crisp unified key labels row below keys
+  const keyLabelsTex=texture(720,96,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);ctx.fillStyle='#edf2f4';ctx.font='700 36px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('PAUSE',126,h/2);ctx.fillText('FEED',360,h/2);ctx.fillText('CANCEL',594,h/2);
+  });
+  plane(root,.88,.112,FASCIA-.0012,1.505,COLUMN,keyLabelsTex,false,true);
+
+  // Subtle horizontal accent line on lower fascia
+  slab(root,.84,.014,.006,FASCIA-.001,1.32,COLUMN,seamMat,.003);
+
+  // ---- 5. Dual USB 2.0 Host Ports (strict non-overlapping depths, black USB 2.0 tongues) ----
+  // Outer dark mounting bezel (x: -2.842 -> -2.862, embedded cleanly into column face -2.850)
+  slab(root,.48,.48,.020,-2.842,.76,COLUMN,charcoalDark,.030);
+  // Inner recessed dark backplate (x: -2.860 -> -2.870, embedded 0.002 into outer bezel)
+  slab(root,.36,.35,.010,-2.860,.715,COLUMN,glossBlack,.016);
+  // Two vertically stacked USB 2.0 Type-A Host receptacles (hollow chrome shells -> zero z-fighting!)
+  const usb2TongueMat=smoothMat(0x181c20,.38,.12);
+  const usb2RimMat=smoothMat(0x343b40,.45,.18);
+  for(const uy of [.795,.635]){
+    // Hollow chrome outer USB-A shield frame (x: -2.868 -> -2.884)
+    slab(root,.212,.086,.016,-2.868,uy,COLUMN,chrome,.006,{width:.180,height:.058,centerY:uy,radius:.003});
+    // Black USB 2.0 internal contact tongue strictly inside hollow cavity (x: -2.868 -> -2.879)
+    slab(root,.164,.020,.011,-2.868,uy+.015,COLUMN,usb2TongueMat,.002);
+    // Subtle dark-gray front edge highlight on black tongue, recessed behind chrome rim (x: -2.878 -> -2.881)
+    slab(root,.154,.012,.003,-2.878,uy+.015,COLUMN,usb2RimMat,.001);
+  }
+  // Crisp USB trident icon above the dual ports (strictly in front of outer bezel -2.862)
+  const usbIconTex=texture(256,80,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);ctx.strokeStyle='#c5cfd4';ctx.fillStyle='#c5cfd4';ctx.lineWidth=4;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(84,40);ctx.lineTo(172,40);ctx.stroke();
+    ctx.beginPath();ctx.arc(82,40,8,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(176,40);ctx.lineTo(162,31);ctx.lineTo(162,49);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(108,40);ctx.lineTo(124,22);ctx.lineTo(144,22);ctx.stroke();
+    ctx.beginPath();ctx.arc(148,22,5.5,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(120,40);ctx.lineTo(136,58);ctx.lineTo(152,58);ctx.stroke();
+    ctx.fillRect(150,52,11,11);
+  });
+  plane(root,.34,.105,-2.865,.94,COLUMN,usbIconTex,false,true);
+
+  // Subtle horizontal lower trim reveal on control column
+  slab(root,.96,.022,.012,COLUMN_FRONT+.002,.39,COLUMN,seamMat,.004);
+
+  // ---- 6. Right Front Upper Media Hood (attached to top cover leaf) ----
+  // Clean single-piece beveled dark charcoal hood with subtle stepped media brow
+  const upperHood=slab(hood,2.07,1.62,.31,-2.54,2.93,.34,charcoal,.065,null,.022);
+  upperHood.name='Upper front media hood';
+  // Recessed horizontal contour groove near bottom of upper hood
+  slab(hood,2.02,.024,.02,-2.842,2.14,.34,seamMat,.005);
+  // Chamfered brow lip just above media exit slot
+  const hoodLip=slab(hood,2.05,.21,.27,-2.54,2.01,.34,charcoalDark,.024,null,.010);
+  hoodLip.name='Media exit upper brow lip';
+  // Subtle recessed dark shadow interior above tear-off slot
+  slab(hood,1.94,.06,.16,-2.66,1.91,.34,seamMat,.008);
+
+  // Clean small white squares in place of brand/model text (no ZEBRA / ZT411 text or logo)
+  const brandTex=texture(800,320,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);
+    // Clean upper row of 5 white small squares
+    ctx.fillStyle='#f2f5f7';
+    for(let i=0;i<5;i++)ctx.fillRect(246+i*62,76,40,40);
+    // Clean lower row of 5 slightly smaller white squares
+    ctx.fillStyle='#dce2e5';
+    for(let i=0;i<5;i++)ctx.fillRect(268+i*52,144,28,28);
+  });
+  const brandPlane=plane(hood,1.52,.60,-2.853,2.92,.36,brandTex,false,true);
+  brandPlane.name='White small-square front markings';
+
+  // ---- 7. Right Front Lower Tear-Off Panel (fixed to chassis) ----
+  // Authentic smooth contoured ZT411 lower media cover (replaces the 7 inaccurate vertical bars)
+  const lowerPanel=slab(root,2.07,.98,.31,-2.54,1.06,.34,charcoal,.035,null,.016);
+  lowerPanel.name='Lower front tear-off panel';
+  // Recessed dark bevel lip at top edge framing the media exit mouth
+  slab(root,1.98,.09,.08,-2.79,1.51,.34,charcoalDark,.012,null,.004);
+  // Subtle recessed optional media-handling plate outline (peeler/cutter knockout cover)
+  slab(root,1.82,.64,.016,-2.842,1.04,.34,absMat(0x2f353b,.60,.07),.024,null,.004);
+  // Subtle perimeter seam hairline around knockout plate
+  slab(root,1.86,.014,.010,-2.846,1.365,.34,seamMat,.002);
+  slab(root,1.86,.014,.010,-2.846,.715,.34,seamMat,.002);
+  // Small central latch notch on upper edge of lower cover
+  slab(root,.26,.042,.024,-2.840,1.43,.34,seamMat,.010);
+
+  // Bottom front kickplate apron
+  const bottomPanel=slab(root,2.07,.37,.30,-2.54,.385,.34,charcoalDark,.022,null,.010);
+  bottomPanel.name='Bottom front apron';
+
+  // ---- 8. Golden Pause Cue Outline ----
+  const cuePoints=[[-.142,-.090],[.142,-.090],[.142,.090],[-.142,.090]].map(([z,y])=>new THREE.Vector3(FASCIA-.034,1.676+y,COLUMN-.295+z));
+  const pauseCue=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(cuePoints),new THREE.LineBasicMaterial({color:0xf2c23a}));
+  pauseCue.visible=false;root.add(pauseCue);
+
   function setPausePress(amount){keys[0].position.x=.020*amount;}
+
   let lastStatus='';
-  function updateScreen(status) {
+  function updateScreen(status){
     if(status===lastStatus)return;lastStatus=status;
     const ready=status==='READY',open=status==='HEAD OPEN',feeding=status==='FEEDING';
-    const ctx=screenCanvas.getContext('2d'),w=480,h=800;
-    ctx.fillStyle='#2c3e57';ctx.fillRect(0,0,w,h);
-    ctx.textAlign='center';ctx.fillStyle='#e3ebef';ctx.font='bold 21px Arial';ctx.fillText('Home',240,37);
-    ctx.fillStyle=ready?'#278fd5':open?'#d05b49':'#a4b745';ctx.fillRect(0,64,w,617);
-    ctx.fillStyle='#e7df99';ctx.fillRect(0,64,240,65);ctx.fillStyle='#52647a';ctx.fillRect(240,64,240,65);
-    ctx.fillStyle='#2a3b49';ctx.font='bold 23px Arial';ctx.fillText('Print Status',120,105);ctx.fillStyle='#f3f5f4';ctx.fillText('Printer Info',360,105);
-    ctx.fillStyle='#f6f9ef';ctx.font='bold 31px Arial';ctx.fillText(ready?'READY':open?'Head Open':feeding?'Feeding':'Paused',240,193);
-    if(open){ctx.font='21px Arial';ctx.fillText('Printhead is open.',240,239);ctx.fillText('Close the printhead.',240,271);}
-    drawMiniPrinter(ctx,240,open?430:380,1.05);
-    ctx.fillStyle='#f4f7ec';ctx.font='19px Arial';ctx.fillText('Direct Thermal · Tear-Off',240,601);
-    ctx.fillStyle='#2c3e57';ctx.fillRect(0,681,w,119);
+    const ctx=screenCanvas.getContext('2d'),w=512,h=820;
+    // Top Link-OS status header
+    ctx.fillStyle='#243347';ctx.fillRect(0,0,w,64);
+    ctx.textAlign='left';ctx.fillStyle='#e5edf1';ctx.font='bold 22px Arial';ctx.fillText('Home',24,39);
+    // Mini connectivity icons in top right (Ethernet / BT / Wi-Fi)
+    ctx.strokeStyle='#9cb3c9';ctx.fillStyle='#9cb3c9';ctx.lineWidth=2.4;
+    ctx.strokeRect(444,24,18,14);ctx.fillRect(450,38,6,5);
+    ctx.beginPath();ctx.arc(416,38,4,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(416,38,11,Math.PI*1.2,Math.PI*1.8);ctx.stroke();
+    ctx.beginPath();ctx.arc(416,38,18,Math.PI*1.2,Math.PI*1.8);ctx.stroke();
+    // Main colored status canvas
+    const bg=ready?'#1f88cf':open?'#cf503e':feeding?'#2f9ca8':'#9eb13d';
+    ctx.fillStyle=bg;ctx.fillRect(0,64,w,632);
+    // Two tabs: Print Status / Printer Info
+    ctx.fillStyle='#ede49d';ctx.fillRect(0,64,256,64);
+    ctx.fillStyle='#44566b';ctx.fillRect(256,64,256,64);
+    ctx.textAlign='center';
+    ctx.fillStyle='#223240';ctx.font='bold 23px Arial';ctx.fillText('Print Status',128,104);
+    ctx.fillStyle='#edf2f4';ctx.fillText('Printer Info',384,104);
+    // Main status headline
+    ctx.fillStyle='#ffffff';ctx.font='bold 36px Arial';
+    ctx.fillText(ready?'PRINTER READY':open?'HEAD OPEN':feeding?'FEEDING...':'PAUSED',256,192);
+    if(open){
+      ctx.font='21px Arial';ctx.fillStyle='#fff2ee';
+      ctx.fillText('Printhead is open.',256,236);
+      ctx.fillText('Close the printhead to continue.',256,268);
+    }else if(!ready&&!feeding){
+      ctx.font='20px Arial';ctx.fillStyle='#f8fae8';
+      ctx.fillText('Press PAUSE to resume printing.',256,236);
+    }
+    drawMiniPrinter(ctx,256,open?438:408,1.08,open);
+    // Mode pill badge
+    ctx.fillStyle='rgba(0,0,0,0.22)';ctx.beginPath();ctx.roundRect(76,586,360,44,22);ctx.fill();
+    ctx.fillStyle='#f5f8f2';ctx.font='600 19px Arial';ctx.fillText('Direct Thermal  ·  Tear-Off  ·  203 dpi',256,615);
+    // Bottom 3-tab dock
+    ctx.fillStyle='#243347';ctx.fillRect(0,696,w,124);
     const names=['Menu','Wizards','Shortcuts'];
     for(let i=0;i<3;i++){
-      const x=i*160+80;ctx.strokeStyle='#9daebe';ctx.lineWidth=2;ctx.strokeRect(i*160,681,160,119);
-      ctx.fillStyle='#edf4f5';ctx.font='28px Arial';ctx.fillText(['◉','▤','▣'][i],x,728);ctx.font='bold 20px Arial';ctx.fillText(names[i],x,771);
+      const bx=i*170.6,cx=bx+85.3;
+      ctx.strokeStyle='#4e647a';ctx.lineWidth=2;ctx.strokeRect(bx,696,170.6,124);
+      ctx.fillStyle='#eef5f7';ctx.strokeStyle='#eef5f7';ctx.lineWidth=3;
+      if(i===0){ctx.beginPath();ctx.moveTo(cx-16,730);ctx.lineTo(cx+16,730);ctx.moveTo(cx-16,742);ctx.lineTo(cx+16,742);ctx.moveTo(cx-16,754);ctx.lineTo(cx+16,754);ctx.stroke();}
+      if(i===1){ctx.beginPath();ctx.moveTo(cx-14,756);ctx.lineTo(cx+14,728);ctx.stroke();ctx.beginPath();ctx.arc(cx+12,730,6,0,Math.PI*2);ctx.fill();}
+      if(i===2){ctx.strokeRect(cx-14,728,11,11);ctx.strokeRect(cx+3,728,11,11);ctx.strokeRect(cx-14,745,11,11);ctx.strokeRect(cx+3,745,11,11);}
+      ctx.font='bold 20px Arial';ctx.fillText(names[i],cx,788);
     }
     screenTexture.needsUpdate=true;
-    const colors=[ready?0x89c34a:open?0xe05b37:0xaaba53,!ready&&!feeding?0xdab43b:0x394748,feeding?0x85b8bd:0x394748,0x394748,0x394748];
-    leds.forEach((led,i)=>{led.material.color.setHex(colors[i]);led.material.emissive.setHex(colors[i]);led.material.emissiveIntensity=i<2?.32:0;});
+    // Authentic ZT411 bi-color status LED states
+    const colors=[
+      ready?0x58d45b:open?0xeb4b38:0xe5b832,   // STATUS
+      !ready&&!feeding?0xf0bd32:0x2d363a,      // PAUSE
+      feeding?0x4cc7e0:0x2d363a,               // DATA
+      0x2d363a,                                // SUPPLIES
+      ready?0x58d45b:0x366c45                  // NETWORK
+    ];
+    const intensities=[.85,(!ready&&!feeding)?.85:0,feeding?.85:0,0,ready?.65:.25];
+    leds.forEach((led,i)=>{
+      led.material.color.setHex(colors[i]);
+      led.material.emissive.setHex(colors[i]);
+      led.material.emissiveIntensity=intensities[i];
+    });
   }
   updateScreen('PAUSED');
 
-  // ---- Curved front plastics: every front panel is a smooth convex surface, flush with its neighbours at the edges.
-  const domes=[
-    {z:COLUMN,y:2.36,w:.895,h:2.52,A:0,p:2,x:-2.8725,c:0x41474c,par:root,off:true},
-    {z:.3375,y:2.93,w:1.925,h:1.49,A:.06,p:2,x:-2.8396,c:0x4d555a,par:hood},
-    {z:.3375,y:1.06,w:1.925,h:.81,A:.035,p:4,x:-2.8396,c:0x4c545a,par:root},
-    {z:.3375,y:.39,w:1.925,h:.23,A:.025,p:4,x:-2.8396,c:0x51595f,par:root}];
-  const Bd=(d,z,y)=>{const u=2*(z-d.z)/d.w,v=2*(y-d.y)/d.h;return Math.abs(u)>=1||Math.abs(v)>=1?0:d.A*(1-u*u)*(1-Math.pow(Math.abs(v),d.p));};
-  const axis=(min,max,n,ex=[])=>{const a=new Set();for(let i=0;i<=n;i++)a.add(+(min+(max-min)*i/n).toFixed(5));ex.forEach(e=>a.add(+e.toFixed(5)));return [...a].sort((p,q)=>p-q);};
-  const domeMeshes=[];
-  for(const d of domes){
-    if(d.off)continue;
-    const hl=d.hole,xs=axis(-d.w/2,d.w/2,40,hl?[-hl.hw,hl.hw]:[]),ys=axis(-d.h/2,d.h/2,60,hl?[hl.y0,hl.y1]:[]),W=xs.length,pos=[],idx=[];
-    for(const y of ys)for(const x of xs)pos.push(x,y,Bd(d,d.z+x,d.y+y));
-    for(let j=0;j<ys.length-1;j++)for(let i=0;i<W-1;i++){
-      if(hl&&Math.abs((xs[i]+xs[i+1])/2)<hl.hw&&(ys[j]+ys[j+1])/2>hl.y0&&(ys[j]+ys[j+1])/2<hl.y1)continue;
-      const a=j*W+i,c=a+W;idx.push(a,a+1,c+1,a,c+1,c);
-    }
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
-    const m=new THREE.Mesh(g,mat(d.c));m.rotation.y=-Math.PI/2;m.position.set(d.x,d.y,d.z);m.castShadow=true;m.receiveShadow=true;m.name='Curved panel surface';d.par.add(m);domeMeshes.push(m);
-    if(hl){
-      const wp=[],wi=[],zb=(x,y)=>Bd(d,d.z+x,d.y+y);
-      const add=(x0,y0,x1,y1)=>{const n=wp.length/3;wp.push(x0,y0,zb(x0,y0),x1,y1,zb(x1,y1),x1,y1,-hl.rec,x0,y0,-hl.rec);wi.push(n,n+1,n+2,n,n+2,n+3);};
-      const ok=(v,lo,hi)=>v>=lo-1e-4&&v<=hi+1e-4;
-      for(let i=0;i<xs.length-1;i++)if(ok(xs[i],-hl.hw,hl.hw)&&ok(xs[i+1],-hl.hw,hl.hw)){add(xs[i],hl.y0,xs[i+1],hl.y0);add(xs[i],hl.y1,xs[i+1],hl.y1);}
-      for(let j=0;j<ys.length-1;j++)if(ok(ys[j],hl.y0,hl.y1)&&ok(ys[j+1],hl.y0,hl.y1)){add(-hl.hw,ys[j],-hl.hw,ys[j+1]);add(hl.hw,ys[j],hl.hw,ys[j+1]);}
-      const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));wg.setIndex(wi);wg.computeVertexNormals();
-      const wm=new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x2b3238,roughness:.7,side:THREE.DoubleSide}));wm.rotation.y=-Math.PI/2;wm.position.set(d.x,d.y,d.z);wm.name='Curved panel surface';d.par.add(wm);domeMeshes.push(wm);
-    }
-  }
-  {const skip=new Set([fascia,upperHood,lowerPanel,bottomPanel,screenBezel,display,screenBack,...domeMeshes]);
-   root.traverse(m=>{
-    if(!m.isMesh||skip.has(m))return;
-    const d=hood.children.includes(m)?domes[1]:(m.position.x<-2.8?domes.find((q,i)=>i!==1&&Math.abs(m.position.z-q.z)<q.w/2&&Math.abs(m.position.y-q.y)<q.h/2):null);if(!d)return;
-    if(m.geometry.type==='PlaneGeometry'&&!m.userData.flat){
-      const pa=m.geometry.attributes.position;
-      for(let i=0;i<pa.count;i++)pa.setZ(i,pa.getZ(i)+Bd(d,m.position.z+pa.getX(i),m.position.y+pa.getY(i)));
-      pa.needsUpdate=true;m.geometry.computeVertexNormals();
-    }else m.position.x-=Bd(d,m.position.z,m.position.y);
-   });
-   pauseCue.position.x=-Bd(domes[0],COLUMN-.30,1.676);}
   return {root,hood,display,screenBezel,screenBack,fascia,leds,keys,updateScreen,getStatus:()=>lastStatus,pauseButton:buttons[0],pauseKey:keys[0],pauseCue,setPausePress,feedButton:buttons[1],feedKey:keys[1]};
 }
 
 return {createFrontPanel};
 })();
-const {createPrinter,MECHANICS,DIMENSIONS_MM,mediaHeightAt}=(()=>{
 
+const {createPrinter,MECHANICS,DIMENSIONS_MM,mediaHeightAt}=(()=>{
 
 const DIMENSIONS_MM = Object.freeze({ depth:495,width:269,height:324 });
 const CORE_RADIUS=.45,HANGER_HALF=.11,HANGER_Y=2.42;
-// A loose roll settles until the upper inner core touches the hanger's corners.
 const ROLL_SEAT_DROP=Math.sqrt(CORE_RADIUS*CORE_RADIUS-HANGER_HALF*HANGER_HALF)-HANGER_HALF;
 const ROLL_Z=.10,ROLL_HALF_END=.735,LIMITER_RADIUS=.06;
-// Seat the core against the media partition; retain only a sub-millimetre
-// rendering clearance so the touching end faces do not fight for depth.
 const INNER_WALL_FACE=ROLL_Z-ROLL_HALF_END-.001;
 const LIMITER_Z=ROLL_Z+ROLL_HALF_END+LIMITER_RADIUS;
 const HANGER_START_Z=INNER_WALL_FACE-.10,HANGER_END_Z=LIMITER_Z+.11;
@@ -343,330 +486,940 @@ const MECHANICS = Object.freeze({
   hangerY:HANGER_Y,hangerHalf:HANGER_HALF,hangerZ:(HANGER_START_Z+HANGER_END_Z)/2,hangerLength:HANGER_END_Z-HANGER_START_Z,
   coreRadius:CORE_RADIUS,rollSeatDrop:ROLL_SEAT_DROP,newRadius:1.18*.75,mediaWidth:1.44,
   innerWallFace:INNER_WALL_FACE,limiterZ:LIMITER_Z,limiterRadius:LIMITER_RADIUS,
-  // Side-photo relationship: the rear guide gap is LOWER than the front nip.
-  // Media curls beneath the baffle, crosses the gap, then rises to the platen.
   baffleX:-.24,baffleY:1.82,baffleRadius:.33,baffleFlatX:-.60,
   guideX:-.83,guideY:1.49,guideHalfLength:.15,
   mediaY:1.75,frontX:-2.95,platenX:-2.38,platenRadius:.12,
   headPivotX:-.93,headPivotY:1.98,leverX:-2.38,leverY:2.86
 });
-// Shared profile for both the paper and its support. A straight support beneath
-// this eased rise can protrude through the paper near the rear of the head.
 function mediaHeightAt(x){
   const start=MECHANICS.guideX-MECHANICS.guideHalfLength;
   const u=THREE.MathUtils.clamp((start-x)/(start-MECHANICS.platenX),0,1);
   return THREE.MathUtils.lerp(MECHANICS.guideY,MECHANICS.mediaY,u*u*(3-2*u));
 }
-const palette={ shell:0xa2a6a2,housingDark:0x4c5459,dark:0x242c2e,inner:0xb9c1bd,silver:0xcbd2d0,gold:0xe8b62b,goldDark:0xb38a1c,paper:0xf9f7ec,core:0xb8a082 };
-function material(color, roughness=.65, metalness=.08) { return new THREE.MeshStandardMaterial({color,roughness,metalness}); }
-const grain=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),d=g.createImageData(128,128);for(let i=0;i<d.data.length;i+=4){const v=100+Math.random()*80;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}g.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);return t;})();
-function housingMat(color){const m=material(color);if(color===palette.shell||color===palette.housingDark||color===palette.inner){m.bumpMap=grain;m.bumpScale=.25;m.roughness=.7;}return m;}
-function roundedGeo(w,h,d){
-  const r=Math.min(.035,Math.min(w,h,d)*.28),iw=w-2*r,ih=h-2*r,id=d-2*r;
+
+// Authentic Zebra ZT411 industrial metal & ABS palette
+const palette={
+  shell:0x7c8388,        // Metallic powder-coat slate/pewter steel casing
+  shellDark:0x666d73,    // Stamped panel recess shade
+  housingDark:0x32383e,  // Matte charcoal ABS / base chassis
+  dark:0x1e2327,         // Deep matte black molded hardware / rubber
+  inner:0xb6bdc0,        // Cast-aluminum / satin-zinc inner mainframe wall
+  silver:0xd0d6d9,       // Brushed stainless steel & machined shafts
+  gold:0xeab526,         // Signature Zebra gold user touchpoints
+  goldDark:0xb98a16,     // Shaded gold structural carriage
+  paper:0xfbf9ef,        // Direct thermal label stock
+  core:0xb79b74          // Kraft cardboard 3-inch core
+};
+
+const finePowderCoat=(()=>{
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const g=c.getContext('2d'),d=g.createImageData(128,128);
+  for(let i=0;i<d.data.length;i+=4){
+    const v=116+(Math.random()*24|0);
+    d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;
+  }
+  g.putImageData(d,0,0);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);return t;
+})();
+
+function material(color,roughness=.55,metalness=.12){
+  return new THREE.MeshStandardMaterial({color,roughness,metalness});
+}
+function housingMat(color){
+  if(color===palette.shell||color===palette.shellDark){
+    return new THREE.MeshStandardMaterial({color,roughness:.46,metalness:.32,bumpMap:finePowderCoat,bumpScale:.006});
+  }
+  if(color===palette.inner){
+    return new THREE.MeshStandardMaterial({color,roughness:.38,metalness:.46,bumpMap:finePowderCoat,bumpScale:.003});
+  }
+  if(color===palette.housingDark){
+    return new THREE.MeshStandardMaterial({color,roughness:.58,metalness:.08,bumpMap:finePowderCoat,bumpScale:.004});
+  }
+  if(color===palette.silver){
+    return new THREE.MeshStandardMaterial({color,roughness:.26,metalness:.78});
+  }
+  if(color===palette.gold){
+    return new THREE.MeshStandardMaterial({color,roughness:.36,metalness:.14});
+  }
+  if(color===palette.dark){
+    return new THREE.MeshStandardMaterial({color,roughness:.52,metalness:.10});
+  }
+  return material(color);
+}
+function roundedGeo(w,h,d,rMax=.035){
+  const r=Math.min(rMax,Math.min(w,h,d)*.26),iw=w-2*r,ih=h-2*r,id=d-2*r;
   if(iw<=0||ih<=0||id<=0)return new THREE.BoxGeometry(w,h,d);
   const s=new THREE.Shape();s.moveTo(-iw/2,-ih/2);s.lineTo(iw/2,-ih/2);s.lineTo(iw/2,ih/2);s.lineTo(-iw/2,ih/2);s.closePath();
-  const g=new THREE.ExtrudeGeometry(s,{depth:id,bevelEnabled:true,bevelSize:r,bevelThickness:r,bevelSegments:2,curveSegments:1});
+  const g=new THREE.ExtrudeGeometry(s,{depth:id,bevelEnabled:true,bevelSize:r,bevelThickness:r,bevelSegments:2,curveSegments:2});
   g.translate(0,0,-id/2);return g;
 }
-function box(parent,w,h,d,x,y,z,color,bevel=false) {
-  const mesh=new THREE.Mesh(roundedGeo(w,h,d),color===palette.silver?material(color,.3,.7):housingMat(color));
-  mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; parent.add(mesh);
-  if(false) {
-    const edge=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),new THREE.LineBasicMaterial({color:0x253b39,transparent:true,opacity:.15}));
-    mesh.add(edge);
-  }
-  return mesh;
+function box(parent,w,h,d,x,y,z,color,rMax=.032){
+  const mat=typeof color==='number'?housingMat(color):color;
+  const mesh=new THREE.Mesh(roundedGeo(w,h,d,rMax),mat);
+  mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
-function cylinder(parent,r,length,x,y,z,color,segments=40) {
-  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,length,segments),material(color,.42,.32));
-  mesh.rotation.x=Math.PI/2; mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; parent.add(mesh); return mesh;
+function cylinder(parent,r,length,x,y,z,color,segments=36){
+  const mat=typeof color==='number'?housingMat(color):color;
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,length,segments),mat);
+  mesh.rotation.x=Math.PI/2;mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
-function ring(parent,inner,outer,z,color) {
-  const mesh=new THREE.Mesh(new THREE.RingGeometry(inner,outer,64),new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.9}));
+function ring(parent,inner,outer,z,color){
+  const mesh=new THREE.Mesh(new THREE.RingGeometry(inner,outer,64),new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.88}));
   mesh.position.z=z;parent.add(mesh);return mesh;
 }
-function makeRoll(radius) {
-  const group=new THREE.Group();group.name='Removable label roll';
+function ctex(w,h,fn){
+  const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+function roundedRectShape(w,h,r,cx=0,cy=0){
+  const s=new THREE.Shape(),x=cx-w/2,y=cy-h/2;
+  r=Math.min(r,w/2-.001,h/2-.001);
+  s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);
+  s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);
+  s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;
+}
+
+function makeRoll(radius){
+  const group=new THREE.Group();group.name='Removable direct thermal label roll';
   const winding=new THREE.Group();group.add(winding);
-  const outer=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,MECHANICS.mediaWidth,64,1,true),material(palette.paper,.92,0));
-  outer.rotation.x=Math.PI/2; outer.castShadow=true;outer.receiveShadow=true;winding.add(outer);
-  for(const sign of [-1,1]) {
+  // Outer direct-thermal roll with subtle label gap lines so roll rotation is unmistakable
+  const rollWrapTex=ctex(512,512,(ctx,w,h)=>{
+    ctx.fillStyle='#faf8ee';ctx.fillRect(0,0,w,h);
+    // Subtle die-cut label gap seams around circumference
+    for(let i=0;i<8;i++){
+      const x=i*64;
+      ctx.fillStyle='#e2dfd1';ctx.fillRect(x,0,4,h);
+      ctx.strokeStyle='#d4d1c2';ctx.lineWidth=1.5;ctx.strokeRect(x+4,12,56,h-24);
+    }
+  });
+  rollWrapTex.wrapS=THREE.RepeatWrapping;rollWrapTex.wrapT=THREE.ClampToEdgeWrapping;
+  const outer=new THREE.Mesh(
+    new THREE.CylinderGeometry(radius,radius,MECHANICS.mediaWidth,64,1,true),
+    new THREE.MeshStandardMaterial({map:rollWrapTex,color:0xffffff,roughness:.84,metalness:0})
+  );
+  outer.rotation.x=Math.PI/2;outer.castShadow=true;outer.receiveShadow=true;winding.add(outer);
+  for(const sign of [-1,1]){
     ring(winding,.49,radius,sign*.722,palette.paper);
-    for(let r=.52;r<radius-.02;r+=.055) {
-      const torus=new THREE.Mesh(new THREE.TorusGeometry(r,.003,3,64),material(0xd5d4c6,.95,0));
-      torus.position.z=sign*.725;winding.add(torus);
+    for(let r=.52;r<radius-.02;r+=.048){
+      const torus=new THREE.Mesh(new THREE.TorusGeometry(r,.0028,3,64),material(0xd7d4c6,.95,0));
+      torus.position.z=sign*.724;winding.add(torus);
     }
     ring(winding,.45,.49,sign*.735,palette.core);
   }
-  const core=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,1.46,40,1,true),new THREE.MeshStandardMaterial({color:0x9c896b,side:THREE.DoubleSide,roughness:.85}));
+  // Spiral cardboard 3-inch core
+  const coreTex=ctex(256,128,(ctx,w,h)=>{
+    ctx.fillStyle='#a88b67';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#866d4e';ctx.lineWidth=3;
+    for(let i=-2;i<6;i++){ctx.beginPath();ctx.moveTo(i*64,0);ctx.lineTo(i*64+48,h);ctx.stroke();}
+  });
+  const core=new THREE.Mesh(
+    new THREE.CylinderGeometry(.45,.45,1.46,44,1,true),
+    new THREE.MeshStandardMaterial({map:coreTex,side:THREE.DoubleSide,roughness:.88})
+  );
   core.rotation.x=Math.PI/2;winding.add(core);
-  // A single seam and a small edge mark make otherwise symmetric rotation visible.
-  box(winding,.012,.085,1.435,-radius+.005,0,0,0xd8dccd);
-  const marker=new THREE.Mesh(new THREE.RingGeometry(radius*.79,radius*.96,32,1,.08,.14),material(0x9cae83,.9,0));
-  marker.position.z=.733;winding.add(marker);
-  return { group,winding,radius };
+  // Subtle edge indicator mark so rotation is clearly legible
+  const marker=new THREE.Mesh(new THREE.RingGeometry(radius*.78,radius*.95,32,1,.08,.12),material(0x9aae82,.88,0));
+  marker.position.z=.728;winding.add(marker);
+  return {group,winding,radius};
 }
 
-function createPrinter() {
-  const root=new THREE.Group();root.name='Procedural ZT411 illustration';
+function createPrinter(){
+  const root=new THREE.Group();root.name='Detailed Zebra ZT411 Industrial Printer';
   const fixed=new THREE.Group();root.add(fixed);
-  const base=box(fixed,5.65,.32,3.2,-.13,.25,-.20,palette.housingDark,true);base.name='Deep-gray printer base';
-  for(const x of [-2.25,2.05]) for(const z of [-1,1]) box(fixed,.48,.16,.42,x,.025,z,0x33413f);
-  // Terminate the chassis behind the front fascia, avoiding coplanar panel faces.
-  box(fixed,5.10,3.25,.20,.05,2.02,-1.16,palette.shell,true);
-  const innerWall=box(fixed,5.15,2.95,.035,0,2.0,MECHANICS.innerWallFace-.0175,palette.inner);innerWall.name='Media compartment inner wall';
-  box(fixed,.28,3.2,2.65,2.55,2.02,0,palette.shell,true);
-  box(fixed,5.05,.12,2.0,-.06,.48,-.1,palette.inner);
-  box(fixed,5.45,3.25,.62,-.08,2.02,-1.48,palette.shell,true);
-  box(fixed,5.10,.18,.29,.05,3.68,-1.14,palette.housingDark);
+
+  // ============================================================================
+  // 1. CHASSIS BASE, INDUSTRIAL RUBBER FEET & MAIN STRUCTURAL FRAME
+  // ============================================================================
+  const base=box(fixed,5.60,.31,3.18,-.11,.245,-.18,palette.housingDark,.025);
+  base.name='Deep-charcoal industrial printer base';
+  // Bottom perimeter bevel skirt
+  box(fixed,5.52,.07,3.10,-.11,.08,-.18,palette.dark,.015);
+
+  // Four molded industrial elastomer feet with recessed mounting collars
+  for(const fx of [-2.22,2.08]){
+    for(const fz of [-1.25,.88]){
+      const footBase=new THREE.Mesh(new THREE.CylinderGeometry(.22,.26,.13,24),housingMat(palette.dark));
+      footBase.position.set(fx,.015,fz);footBase.castShadow=true;footBase.receiveShadow=true;fixed.add(footBase);
+      const collar=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.035,24),housingMat(palette.housingDark));
+      collar.position.set(fx,.085,fz);fixed.add(collar);
+    }
+  }
+
+  // Electronics compartment outer left shell (metallic slate-gray)
+  box(fixed,5.20,3.26,.72,.08,2.02,-1.43,palette.shell,.045);
+  // Fixed top roof section over the left electronics compartment
+  box(fixed,5.26,.13,.76,.06,3.75,-1.41,palette.shell,.03);
+  // Dark longitudinal top spine divider trim (runs between electronics roof & bi-fold hinge)
+  box(fixed,5.24,.15,.22,.06,3.70,-1.08,palette.housingDark,.02);
+
+  // Rear metal structural panel
+  box(fixed,.26,3.28,3.12,2.56,2.04,-.18,palette.shell,.035);
+  // Cast-aluminum media compartment inner bulkhead wall
+  const innerWall=box(fixed,5.12,3.02,.042,.04,2.02,MECHANICS.innerWallFace-.021,palette.inner,.01);
+  innerWall.name='Cast-aluminum media compartment bulkhead';
+  // Structural bulkhead filler between electronics bay and media bulkhead
+  box(fixed,5.08,3.08,.44,.04,2.02,-0.88,palette.shellDark,.015);
+  // Stainless / painted metal media bay floor pan with recessed catch channel
+  box(fixed,5.04,.11,2.02,-.05,.46,.32,palette.inner,.015);
+  box(fixed,4.65,.028,1.56,-.04,.525,.28,palette.shellDark,.008);
+
+  // ---- Left Side Electronics Access Cover & Industrial Cooling Louvers (strict Z layering) ----
+  const leftX=0.10,leftFace=-1.790;
+  // Stamped removable side access panel proud by 0.012 (z: -1.790 -> -1.802)
+  box(fixed,4.76,2.90,.012,leftX,2.02,leftFace-.006,palette.shell,.004);
+  // Perimeter reveal groove around stamped panel (strictly outside panel bounds, z: -1.790 -> -1.798)
+  for(const ly of [3.48,.56])box(fixed,4.82,.022,.008,leftX,ly,leftFace-.004,palette.dark,.002);
+  for(const lx of [-2.30,2.50])box(fixed,.022,2.94,.008,lx,2.02,leftFace-.004,palette.dark,.002);
+  // 6 flush Torx service panel screws on left side (strictly outside -1.802)
+  for(const sx of [-2.18,.12,2.38]){
+    for(const sy of [.70,3.34]){
+      const scr=cylinder(fixed,.034,.008,sx,sy,leftFace-.016,palette.silver,14);
+      const hex=cylinder(fixed,.016,.004,sx,sy,leftFace-.021,palette.dark,6);
+      scr.castShadow=false;hex.castShadow=false;
+    }
+  }
+  // Two banks of angled cooling ventilation louvers on the left panel (non-overlapping Z layers)
+  for(const bankY of [1.18,2.62]){
+    // Dark recessed vent backing (z: -1.802 -> -1.807)
+    box(fixed,1.64,.62,.005,1.18,bankY,leftFace-.0145,palette.dark,.002);
+    for(let i=0;i<7;i++){
+      const slat=new THREE.Mesh(new THREE.BoxGeometry(1.56,.040,.024),housingMat(palette.shell));
+      slat.position.set(1.18,bankY-.24+i*.08,leftFace-.021);
+      slat.rotation.x=-.42;fixed.add(slat);
+    }
+  }
+
+  // ---- Rear Panel Details (ZT411 authentic physical layout, zero coplanar faces -> zero flicker!) ----
+  // Helper: extrudes a solid or hollow rounded rectangle along +X from xStart to xStart + depth
+  function rearPanelPart(w,h,depth,xStart,y,z,colorOrMat,r=.012,hole=null){
+    const sh=roundedRectShape(w,h,r);
+    if(hole)sh.holes.push(roundedRectShape(hole.w,hole.h,hole.r??.004,hole.cx??0,hole.cy??0));
+    const geo=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false,curveSegments:8});
+    const mat=typeof colorOrMat==='number'?housingMat(colorOrMat):colorOrMat;
+    const m=new THREE.Mesh(geo,mat);
+    m.rotation.y=Math.PI/2;m.position.set(xStart,y,z);
+    m.castShadow=true;m.receiveShadow=true;fixed.add(m);return m;
+  }
+  const rearWallFace=2.690; // Exact +X outer face of rear structural wall (z spans -1.74 .. +1.38)
+  const elecZ=-1.16;        // Electronics compartment center cleanly inside [-1.74, -0.64]
+
+  // 1) Upper-Right Cooling Exhaust Vents directly over the electronics bay (z = -1.16, y = 3.24)
+  rearPanelPart(.98,.46,.008,rearWallFace-.002,3.24,elecZ,palette.dark,.014);
+  for(let i=0;i<6;i++){
+    rearPanelPart(.90,.034,.012,rearWallFace+.005,3.06+i*.072,elecZ,palette.shell,.004);
+  }
+
+  // 2) Recessed Electronics I/O & Power Bay (right side when viewed from rear, z = -1.16)
+  // Hollow dark perimeter bezel frame (x: 2.688 -> 2.712, outer 1.00x2.34, inner opening 0.90x2.24)
+  rearPanelPart(1.00,2.34,.024,rearWallFace-.002,1.72,elecZ,palette.dark,.022,{w:.90,h:2.24,r:.014});
+  // Solid recessed charcoal backplate strictly inside bezel opening (0.894x2.234 -> zero coplanar walls!)
+  rearPanelPart(.894,2.234,.012,rearWallFace-.002,1.72,elecZ,palette.housingDark,.012);
+  const ioBase=rearWallFace+.010; // Exact outer face of recessed bay backplate (2.700)
+
+  // 2a) Two Open Communication Option Slots (Top & Bottom stacked horizontal blanking plates)
+  for(const oy of [2.62,2.26]){
+    // Brushed steel cover plate (x: 2.698 -> 2.710)
+    rearPanelPart(.80,.26,.012,ioBase-.002,oy,elecZ,palette.silver,.008);
+    // Two small dark mounting screws on left & right of plate (x: 2.709 -> 2.717)
+    for(const oz of [elecZ-.33,elecZ+.33]){
+      const scr=new THREE.Mesh(new THREE.CylinderGeometry(.024,.024,.008,14),housingMat(palette.dark));
+      scr.rotation.z=Math.PI/2;scr.position.set(ioBase+.013,oy,oz);fixed.add(scr);
+    }
+  }
+
+  // Subtle vertical divider rib between Main Logic Board I/O column (left of bay) & Power column (right of bay)
+  rearPanelPart(.016,1.26,.008,ioBase-.002,1.32,elecZ,palette.dark,.002);
+
+  // 2b) Main Logic Board Vertical Communication Port Column (z = -0.92, left half of electronics bay)
+  const commZ=-.92;
+  // (i) Wired 10/100 Ethernet RJ-45 Port (top of comm column, y = 1.78)
+  rearPanelPart(.18,.18,.017,ioBase-.002,1.78,commZ,palette.silver,.006,{w:.13,h:.12,r:.003});
+  rearPanelPart(.126,.116,.006,ioBase-.001,1.78,commZ,0x0b0e11,.002);
+  // Green & Amber Ethernet Link/Activity LEDs mounted cleanly on outer face of shield (x: 2.714 -> 2.720)
+  rearPanelPart(.024,.024,.006,ioBase+.014,1.855,commZ-.058,new THREE.MeshStandardMaterial({color:0x44d858,emissive:0x22aa38,emissiveIntensity:.75}),.003);
+  rearPanelPart(.024,.024,.006,ioBase+.014,1.855,commZ+.058,new THREE.MeshStandardMaterial({color:0xf0b830,emissive:0xc08a12,emissiveIntensity:.55}),.003);
+
+  // (ii) USB 2.0 Type-B Device Port (middle of comm column, y = 1.48)
+  rearPanelPart(.14,.14,.017,ioBase-.002,1.48,commZ,palette.silver,.005,{w:.096,h:.096,r:.003});
+  rearPanelPart(.092,.092,.006,ioBase-.001,1.48,commZ,0x0b0e11,.002);
+  // Black USB 2.0 Type-B inner core block cleanly recessed inside shield (x: 2.704 -> 2.712)
+  rearPanelPart(.048,.048,.008,ioBase+.004,1.48,commZ,palette.dark,.002);
+
+  // (iii) RS-232 DB-9 Serial Port (bottom of comm column, y = 1.00, authentic VERTICAL orientation!)
+  rearPanelPart(.15,.38,.011,ioBase-.002,1.00,commZ,palette.silver,.008);
+  rearPanelPart(.105,.24,.014,ioBase+.007,1.00,commZ,palette.silver,.006,{w:.075,h:.20,r:.004});
+  // Dark recessed vertical pin block strictly inside shell opening (x: 2.708 -> 2.717)
+  rearPanelPart(.070,.194,.009,ioBase+.008,1.00,commZ,0x1f364d,.003);
+  // Top & bottom hex standoff jackscrews (x: 2.708 -> 2.728)
+  for(const sy of [1.15,.85]){
+    const hex=new THREE.Mesh(new THREE.CylinderGeometry(.024,.024,.020,6),housingMat(palette.silver));
+    hex.rotation.z=Math.PI/2;hex.position.set(ioBase+.018,sy,commZ);fixed.add(hex);
+  }
+
+  // 2c) Vertical Power Module Column (z = -1.40, far-right corner when viewed from rear)
+  const pwrZ=-1.40;
+  // (i) Rocker Power Switch (I / O) DIRECTLY ABOVE AC Power Inlet (y = 1.48)
+  rearPanelPart(.22,.28,.017,ioBase-.002,1.48,pwrZ,palette.dark,.010,{w:.15,h:.21,r:.004});
+  rearPanelPart(.146,.206,.006,ioBase-.001,1.48,pwrZ,0x090b0e,.002);
+  const rocker=new THREE.Mesh(new THREE.BoxGeometry(.024,.185,.132),housingMat(0x181c20));
+  rocker.position.set(ioBase+.016,1.48,pwrZ);rocker.rotation.z=-.18;fixed.add(rocker);
+  // Crisp white "I" bar & "O" marker parented directly to angled rocker face (zero clipping!)
+  const iMark=new THREE.Mesh(new THREE.BoxGeometry(.004,.038,.010),new THREE.MeshBasicMaterial({color:0xe2e8eb}));
+  iMark.position.set(.0135,.046,0);rocker.add(iMark);
+  const oMark=new THREE.Mesh(new THREE.RingGeometry(.012,.018,16),new THREE.MeshBasicMaterial({color:0xe2e8eb,side:THREE.DoubleSide}));
+  oMark.rotation.y=Math.PI/2;oMark.position.set(.0135,-.048,0);rocker.add(oMark);
+
+  // (ii) IEC C14 3-Prong AC Power Receptacle (bottom-right corner directly below switch, y = 0.94)
+  rearPanelPart(.34,.28,.020,ioBase-.002,.94,pwrZ,palette.dark,.014,{w:.26,h:.19,r:.008});
+  rearPanelPart(.254,.184,.006,ioBase-.001,.94,pwrZ,0x090b0e,.004);
+  // 3 metallic IEC prongs protruding cleanly from socket back (x: 2.704 -> 2.715)
+  for(const [py,pz] of [[.90,pwrZ-.068],[.90,pwrZ+.068],[.975,pwrZ]]){
+    rearPanelPart(.044,.018,.011,ioBase+.004,py,pz,palette.silver,.002);
+  }
+
+  // 3) Rear Fanfold Media Feed Slot (left media-bay side when viewed from rear, z = +0.34, y = 1.04)
+  rearPanelPart(1.44,.20,.018,rearWallFace-.002,1.04,.34,palette.dark,.018,{w:1.32,h:.10,r:.008});
+  rearPanelPart(1.314,.094,.006,rearWallFace-.001,1.04,.34,0x090b0e,.004);
+
+  // 4) Generic Rear Rating & Barcode Plate (left media-bay side, NO brand/model text -> white small squares!)
+  const rearLabelTex=ctex(512,256,(ctx,w,h)=>{
+    ctx.fillStyle='#e2e6e7';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#3a4247';ctx.lineWidth=5;ctx.strokeRect(8,8,w-16,h-16);
+    // Dark header strip with clean row of small white squares (replaces brand/model text)
+    ctx.fillStyle='#2b3238';ctx.fillRect(18,18,w-36,52);
+    ctx.fillStyle='#ffffff';
+    for(let i=0;i<6;i++)ctx.fillRect(34+i*38,32,24,24);
+    for(let i=0;i<4;i++)ctx.fillRect(344+i*34,35,20,20);
+    // Middle row of small placeholder squares
+    ctx.fillStyle='#4b545b';
+    for(let i=0;i<5;i++)ctx.fillRect(30+i*30,86,18,18);
+    for(let i=0;i<7;i++)ctx.fillRect(220+i*24,88,14,14);
+    // Crisp synthetic barcode bars
+    ctx.fillStyle='#181e23';
+    let bx=30;
+    for(let i=0;i<42;i++){const bw=((i*7)%3)+3;ctx.fillRect(bx,124,bw,72);bx+=bw+((i*5)%3)+2;}
+    // Bottom row of small compliance squares
+    ctx.fillStyle='#3a4247';
+    for(let i=0;i<4;i++)ctx.fillRect(30+i*26,210,16,16);
+    for(let i=0;i<3;i++)ctx.fillRect(390+i*30,210,18,18);
+  });
+  const rearDecalMat=new THREE.MeshStandardMaterial({map:rearLabelTex,roughness:.45,metalness:.22,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const rearDecal=new THREE.Mesh(new THREE.PlaneGeometry(1.16,.56),rearDecalMat);
+  rearDecal.rotation.y=Math.PI/2;rearDecal.position.set(rearWallFace+.006,2.14,.34);fixed.add(rearDecal);
+
+  // ---- Front Fascia Module ----
   const panel=createFrontPanel();fixed.add(panel.root);
   const {updateScreen}=panel;
 
-  // The media cover flips UP and OVER about its top longitudinal hinge.
-  // All door sections and the black front hood rotate together. No counter-fold
-  // cancels the visible flip, and the left control console remains fixed.
+  // ============================================================================
+  // 2. HINGED METAL MEDIA ACCESS DOOR (cover + coverSide + integrated front hood)
+  // ============================================================================
+  // Top leaf, side window door leaf, and front upper media hood pivot cleanly
+  // together about the top longitudinal spine hinge (zero clipping, exact fit).
   const cover=new THREE.Group();cover.position.set(0,3.76,-1.10);cover.name='Hinged media access cover';root.add(cover);
-  box(cover,5.48,.13,2.64,-.06,0,1.20,palette.shell,true);
-  const coverSide=new THREE.Group();coverSide.position.z=2.51;cover.add(coverSide);
-  box(coverSide,5.45,.16,.15,-.06,-3.16,0,palette.shell);
-  box(coverSide,.24,3.1,.15,-2.66,-1.57,0,palette.shell);
-  box(coverSide,.27,3.1,.15,2.52,-1.57,0,palette.shell);
-  box(coverSide,5.14,.35,.15,-.06,-.23,0,palette.shell);
-  box(coverSide,5.14,1.52,.15,-.06,-2.39,0,palette.shell);
-  const window=new THREE.Mesh(new THREE.BoxGeometry(4.96,1.22,.045),new THREE.MeshStandardMaterial({color:0x8fa7a5,transparent:true,opacity:.20,roughness:.22,depthWrite:false}));
-  window.position.set(-.06,-1.02,.02);coverSide.add(window);
-  box(coverSide,.95,.12,.018,-.0,-2.74,.09,palette.dark);
-  panel.hood.position.set(0,-3.76,-1.41);coverSide.add(panel.hood);
-  const hinge=cylinder(fixed,.085,5.1,0,3.75,-1.1,palette.dark);hinge.rotation.set(0,0,Math.PI/2);
-  const foldHinge=cylinder(coverSide,.045,5.0,0,0,0,palette.silver);foldHinge.rotation.set(0,0,Math.PI/2);
+  // Stamped sheet-metal top door leaf
+  box(cover,5.30,.11,2.52,.03,0,1.25,palette.shell,.028);
+  // Subtle recessed top panel rib on roof leaf
+  box(cover,4.68,.025,1.98,.06,.056,1.25,palette.shellDark,.012);
 
-  // Rear supply hanger extends from the inner wall toward the open side.
+  // Three heavy-duty top spine hinge knuckles + stainless pivot rod
+  const spineRod=cylinder(fixed,.055,5.14,.06,3.76,-1.08,palette.silver,20);
+  spineRod.rotation.set(0,0,Math.PI/2);
+  for(const hx of [-1.85,0,1.85]){
+    const hk=cylinder(fixed,.095,.56,hx,3.76,-1.08,palette.dark,20);
+    hk.rotation.set(0,0,Math.PI/2);
+  }
+
+  // Side door leaf with seamless rounded-corner enlarged viewing window
+  const coverSide=new THREE.Group();coverSide.position.set(0,0,2.51);coverSide.name='Media cover side door leaf';cover.add(coverSide);
+  // Attach front-right upper media hood seamlessly to coverSide
+  panel.hood.position.set(0,-3.76,-1.41);
+  coverSide.add(panel.hood);
+
+  // Longitudinal multi-knuckle corner hinge detail along top-right edge
+  const biFoldPin=cylinder(coverSide,.036,5.16,.03,0,-.02,palette.silver,18);
+  biFoldPin.rotation.set(0,0,Math.PI/2);
+  for(const bx of [-1.95,-.65,.65,1.95]){
+    const bk=cylinder(coverSide,.062,.44,bx,0,-.02,palette.housingDark,18);
+    bk.rotation.set(0,0,Math.PI/2);
+  }
+
+  // Seamless stamped metal side door built from a single Shape with rounded window cutout
+  const doorW=5.32,doorH=3.34,doorCX=.02,doorCY=-1.67;
+  const winW=4.22,winH=1.82,winCX=.04,winCY=-1.36,winR=.18;
+  const doorShape=roundedRectShape(doorW,doorH,.06,doorCX,doorCY);
+  doorShape.holes.push(roundedRectShape(winW,winH,winR,winCX,winCY));
+  const doorGeo=new THREE.ExtrudeGeometry(doorShape,{depth:.09,bevelEnabled:true,bevelSize:.018,bevelThickness:.018,bevelSegments:3,curveSegments:12});
+  doorGeo.translate(0,0,-.045);
+  const doorMesh=new THREE.Mesh(doorGeo,housingMat(palette.shell));
+  doorMesh.castShadow=true;doorMesh.receiveShadow=true;doorMesh.name='Stamped metal side media door';
+  coverSide.add(doorMesh);
+
+  // Molded black rubber window gasket frame (extruded hollow rounded rectangle)
+  const gasketOuter=roundedRectShape(winW+.12,winH+.12,winR+.04,winCX,winCY);
+  gasketOuter.holes.push(roundedRectShape(winW-.02,winH-.02,winR-.01,winCX,winCY));
+  const gasketGeo=new THREE.ExtrudeGeometry(gasketOuter,{depth:.115,bevelEnabled:true,bevelSize:.01,bevelThickness:.01,bevelSegments:2,curveSegments:12});
+  gasketGeo.translate(0,0,-.0575);
+  const gasketMesh=new THREE.Mesh(gasketGeo,housingMat(palette.dark));
+  gasketMesh.castShadow=true;gasketMesh.receiveShadow=true;coverSide.add(gasketMesh);
+
+  // Enlarged Clear Acrylic Viewing Window (rounded corners matching cutout)
+  const paneGeo=new THREE.ShapeGeometry(roundedRectShape(winW,winH,winR,winCX,winCY),12);
+  const windowMat=new THREE.MeshStandardMaterial({
+    color:0x95adb0,transparent:true,opacity:.20,roughness:.06,metalness:.14,
+    side:THREE.DoubleSide,depthWrite:false
+  });
+  const windowMesh=new THREE.Mesh(paneGeo,windowMat);
+  windowMesh.position.z=.015;windowMesh.name='Enlarged clear acrylic viewing window';
+  coverSide.add(windowMesh);
+
+  // Subtle diagonal glass reflection sheen across viewing window
+  const glareTex=ctex(512,256,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);
+    const stripes=[[55,68,.16],[148,34,.09],[310,96,.12],[430,26,.06]];
+    for(const [x,wd,a] of stripes){
+      ctx.fillStyle=`rgba(255,255,255,${a})`;
+      ctx.beginPath();ctx.moveTo(x+70,0);ctx.lineTo(x+70+wd,0);ctx.lineTo(x+wd,h);ctx.lineTo(x,h);ctx.closePath();ctx.fill();
+    }
+  });
+  const glareMesh=new THREE.Mesh(
+    new THREE.PlaneGeometry(winW-.14,winH-.14),
+    new THREE.MeshBasicMaterial({map:glareTex,transparent:true,depthWrite:false})
+  );
+  glareMesh.position.set(winCX,winCY,.032);glareMesh.renderOrder=5;
+  coverSide.add(glareMesh);
+
+  // Molded lower recessed finger-pull handle pocket on the side door
+  box(coverSide,1.16,.24,.045,0,-2.84,.048,palette.dark,.03);
+  box(coverSide,1.02,.13,.042,0,-2.85,.034,0x0f1316,.02);
+  // Subtle metallic accent trim & lower grip lip
+  box(coverSide,.88,.032,.028,0,-2.94,.064,palette.silver,.008);
+  // Inner door return lip + magnetic latch catch tab at bottom inside
+  box(coverSide,.34,.06,.12,-1.95,-3.24,-.06,palette.dark,.01);
+  box(coverSide,.34,.06,.12,2.05,-3.24,-.06,palette.dark,.01);
+
+  // ============================================================================
+  // 3. DETAILED INTERIOR BULKHEAD, DECALS & ILLUMINATED MEDIA PATH LED BAR
+  // ============================================================================
+  const wz=MECHANICS.innerWallFace+.003;
+
+  // Cast-aluminum perimeter stiffening ribs & recessed pockets on inner bulkhead
+  const ribCol=0x9ba4a8;
+  box(fixed,4.94,.065,.045,.04,3.44,wz+.02,ribCol,.01);
+  box(fixed,4.94,.065,.045,.04,.60,wz+.02,ribCol,.01);
+  for(const rx of [-2.42,2.48])box(fixed,.065,2.90,.045,rx,2.02,wz+.02,ribCol,.01);
+  // Vertical cast stiffening rib separating supply zone from print mechanism zone
+  box(fixed,.06,2.78,.035,-.52,2.02,wz+.014,ribCol,.008);
+  // Recessed dark electronics access grommet & fasteners on inner wall
+  for(const sx of [-2.18,-.68,.55,2.24]){
+    for(const sy of [.76,3.28]){
+      const bolt=cylinder(fixed,.044,.026,sx,sy,wz+.012,palette.silver,14);
+      const sock=cylinder(fixed,.020,.028,sx,sy,wz+.014,palette.dark,6);
+      bolt.castShadow=false;sock.castShadow=false;
+    }
+  }
+
+  // Authentic Interior Decal 1: Direct Thermal Media Loading Routing Diagram on Inner Wall
+  const diagramTex=ctex(512,320,(ctx,w,h)=>{
+    ctx.fillStyle='#eef1ee';ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#2c3438';ctx.lineWidth=6;ctx.strokeRect(6,6,w-12,h-12);
+    // Header bar
+    ctx.fillStyle='#242c30';ctx.fillRect(6,6,w-12,50);
+    ctx.fillStyle='#eab526';ctx.font='bold 22px Arial';ctx.textAlign='left';ctx.fillText('MEDIA LOADING  ·  DIRECT THERMAL',22,39);
+    // Roll circle on right
+    ctx.strokeStyle='#374046';ctx.lineWidth=5;
+    ctx.beginPath();ctx.arc(380,152,62,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.arc(380,152,24,0,Math.PI*2);ctx.stroke();
+    // Dancer & guide rollers
+    ctx.fillStyle='#5c666c';ctx.beginPath();ctx.arc(250,188,16,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#242c30';ctx.fillRect(154,190,44,12);ctx.fillRect(154,216,44,12);
+    // Printhead block
+    ctx.fillStyle='#6c767c';ctx.fillRect(72,134,74,48);
+    ctx.fillStyle='#eab526';ctx.fillRect(72,110,16,32);
+    // Platen circle
+    ctx.strokeStyle='#242c30';ctx.lineWidth=4;ctx.beginPath();ctx.arc(82,202,12,0,Math.PI*2);ctx.stroke();
+    // Bold gold media routing line with directional arrows
+    ctx.strokeStyle='#d69c10';ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(334,192);ctx.lineTo(260,210);ctx.lineTo(148,209);ctx.lineTo(82,190);ctx.lineTo(28,190);ctx.stroke();
+    // Step numbers
+    const steps=[[380,152,'1'],[250,248,'2'],[176,256,'3'],[94,250,'4']];
+    ctx.font='bold 20px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const [sx,sy,n] of steps){
+      ctx.fillStyle='#242c30';ctx.beginPath();ctx.arc(sx,sy,15,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#eab526';ctx.fillText(n,sx,sy+1);
+    }
+  });
+  const diagramDecal=new THREE.Mesh(
+    new THREE.PlaneGeometry(1.52,.94),
+    new THREE.MeshStandardMaterial({map:diagramTex,roughness:.58,metalness:.05,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})
+  );
+  diagramDecal.position.set(.42,1.18,wz+.008);diagramDecal.receiveShadow=true;fixed.add(diagramDecal);
+
+  // Authentic Interior Decal 2: Yellow/Black Hot Printhead Warning Triangle
+  const hotTex=ctex(200,200,(ctx,w,h)=>{
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle='#f2be24';ctx.strokeStyle='#1b1f22';ctx.lineWidth=12;ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(100,18);ctx.lineTo(184,174);ctx.lineTo(16,174);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#1b1f22';ctx.fillRect(58,142,84,12);
+    ctx.strokeStyle='#1b1f22';ctx.lineWidth=9;ctx.lineCap='round';
+    for(const wx of [74,100,126]){
+      ctx.beginPath();ctx.moveTo(wx,128);ctx.bezierCurveTo(wx-10,112,wx+10,98,wx,82);ctx.stroke();
+    }
+  });
+  const hotDecal=new THREE.Mesh(
+    new THREE.PlaneGeometry(.40,.40),
+    new THREE.MeshStandardMaterial({map:hotTex,transparent:true,roughness:.55,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})
+  );
+  hotDecal.position.set(-1.98,2.56,wz+.008);fixed.add(hotDecal);
+
+  // Illuminated Interior LED Light Strip along top underside of media bay
+  box(fixed,3.40,.06,.12,-.10,3.52,wz+.10,palette.dark,.01);
+  const interiorLedMat=new THREE.MeshStandardMaterial({color:0xf4f9fc,emissive:0xeef7ff,emissiveIntensity:.2,roughness:.25});
+  const interiorLedBar=box(fixed,3.20,.028,.07,-.10,3.485,wz+.10,interiorLedMat,.006);
+  const interiorLight=new THREE.PointLight(0xf6fbff,0,7.5,1.5);
+  interiorLight.position.set(-.35,3.25,.35);fixed.add(interiorLight);
+
+  // ============================================================================
+  // 4. MEDIA SUPPLY HANGER & GOLD-ACCENTED MEDIA SUPPLY GUIDE
+  // ============================================================================
   const supply=new THREE.Group();root.add(supply);
-  const hanger=box(supply,.22,.22,MECHANICS.hangerLength,MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.hangerZ,palette.silver);hanger.name='Media roll support hanger';
-  const rollStop=box(supply,.34,.90,.10,MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.innerWallFace-.052,palette.silver);rollStop.name='Supply hanger mounting bracket';
+  // Heavy circular cast mounting flange + 6 socket bolts behind hanger
+  cylinder(fixed,.46,.055,MECHANICS.rollX,MECHANICS.hangerY,wz+.026,palette.housingDark,40);
+  cylinder(fixed,.34,.04,MECHANICS.rollX,MECHANICS.hangerY,wz+.055,palette.shell,32);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    cylinder(fixed,.030,.035,MECHANICS.rollX+.37*Math.cos(a),MECHANICS.hangerY+.37*Math.sin(a),wz+.055,palette.silver,10);
+  }
+  // Stepped heavy-duty hanger arm (fits strictly within +-HANGER_HALF so 3" core seats accurately)
+  const hanger=box(supply,.215,.215,MECHANICS.hangerLength,MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.hangerZ,palette.silver,.028);
+  hanger.name='Media roll support hanger';
+  // Top saddle wear-strip & underside dark stiffening channel
+  box(supply,.15,.022,MECHANICS.hangerLength-.06,MECHANICS.rollX,MECHANICS.hangerY+.102,MECHANICS.hangerZ,palette.dark,.006);
+  box(supply,.14,.04,MECHANICS.hangerLength-.12,MECHANICS.rollX,MECHANICS.hangerY-.098,MECHANICS.hangerZ,palette.housingDark,.008);
+  // Mounting bracket flange at inner wall
+  const rollStop=box(supply,.38,.92,.09,MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.innerWallFace-.048,palette.silver,.02);
+  rollStop.name='Supply hanger mounting bracket';
+
+  // Media Supply Guide at outer end of hanger (keeps exact roll clearance <= hangerY+0.38!)
   const supplyGuide=new THREE.Group();supplyGuide.position.set(MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.limiterZ);root.add(supplyGuide);
-  supplyGuide.name='Fixed upright cylindrical roll limiter';
-  // Only the upper pin projects from the hanger. Preserve its original top
-  // height, with no cylinder extending underneath the rectangular support.
+  supplyGuide.name='Media supply roll guide';
   const limiterHeight=.36-MECHANICS.hangerHalf;
-  const limiter=cylinder(supplyGuide,MECHANICS.limiterRadius,limiterHeight,0,MECHANICS.hangerHalf+limiterHeight/2,0,palette.silver);limiter.rotation.set(0,0,0);limiter.name='Upper-only upright roll limiter pin';
+  // Dark contoured guide body + signature Zebra gold outer touchpoint cap
+  const limiter=cylinder(supplyGuide,MECHANICS.limiterRadius,limiterHeight-.05,0,MECHANICS.hangerHalf+(limiterHeight-.05)/2,0,palette.dark,24);
+  limiter.rotation.set(0,0,0);limiter.name='Supply roll limiter stem';
+  const limiterCap=box(supplyGuide,.16,.09,.12,0,MECHANICS.hangerHalf+limiterHeight-.035,.01,palette.gold,.022);
+  limiterCap.name='Gold supply guide touchpoint';
+  // Outer hanger end-cap collar
+  box(supplyGuide,.23,.23,.05,0,0,.095,palette.dark,.025);
 
-  const newRoll=makeRoll(MECHANICS.newRadius);newRoll.group.position.set(MECHANICS.rollX,MECHANICS.rollY,MECHANICS.rollZ);newRoll.group.visible=false;root.add(newRoll.group);
+  // Removable direct-thermal label roll
+  const newRoll=makeRoll(MECHANICS.newRadius);
+  newRoll.group.position.set(MECHANICS.rollX,MECHANICS.rollY,MECHANICS.rollZ);
+  newRoll.group.visible=false;root.add(newRoll.group);
 
-  // Screenshot reference: a thin stainless curved baffle, NOT a gray roller.
-  // The web runs below its lower curved face, then between two rectangular bars.
-  const baffle=new THREE.Group();baffle.name='Curved stainless media baffle';root.add(baffle);
+  // ============================================================================
+  // 5. BARE RIBBON SUPPLY & TAKE-UP SPINDLES (Authentic ZT411 Upper Interior)
+  // ============================================================================
+  const spindleSpecs=[
+    {x:-.06,y:3.10,goldCollar:false,name:'Bare ribbon supply spindle'},
+    {x:-1.30,y:3.10,goldCollar:true,name:'Bare ribbon take-up spindle'}
+  ];
+  for(const sp of spindleSpecs){
+    const sg=new THREE.Group();sg.name=sp.name;fixed.add(sg);
+    // Cast mounting hub + bolts on inner bulkhead
+    cylinder(sg,.27,.06,sp.x,sp.y,wz+.03,palette.housingDark,32);
+    cylinder(sg,.20,.05,sp.x,sp.y,wz+.07,palette.silver,28);
+    // Main spindle barrel extending toward open side (well above open printhead)
+    const barrelLen=1.22;
+    cylinder(sg,.135,barrelLen,sp.x,sp.y,wz+.09+barrelLen/2,palette.dark,28);
+    // Three raised longitudinal leaf-spring core grip splines around circumference
+    for(let i=0;i<3;i++){
+      const a=i*Math.PI*2/3+.3;
+      const rib=box(sg,.038,.052,barrelLen-.14,sp.x+.13*Math.cos(a),sp.y+.13*Math.sin(a),wz+.10+barrelLen/2,palette.housingDark,.008);
+      rib.rotation.z=a;
+    }
+    // End flange / Zebra gold release ring on take-up spindle
+    cylinder(sg,.155,.07,sp.x,sp.y,wz+.09+barrelLen+.02,sp.goldCollar?palette.gold:palette.silver,28);
+    cylinder(sg,.095,.05,sp.x,sp.y,wz+.09+barrelLen+.075,palette.dark,24);
+  }
+
+  // ============================================================================
+  // 6. ANCHORED STAINLESS CURVED MEDIA DANCER / BAFFLE ASSEMBLY
+  // ============================================================================
+  const baffle=new THREE.Group();baffle.name='Curved stainless media dancer & baffle';root.add(baffle);
   const tangentNormal=Math.atan2(MECHANICS.baffleY-MECHANICS.rollY,MECHANICS.baffleX-MECHANICS.rollX)-Math.acos((MECHANICS.newRadius+MECHANICS.baffleRadius)/Math.hypot(MECHANICS.baffleX-MECHANICS.rollX,MECHANICS.baffleY-MECHANICS.rollY));
   const arcStart=Math.atan2(-Math.sin(tangentNormal),-Math.cos(tangentNormal));
   const section=new THREE.Shape();
-  for(let i=0;i<=36;i++){const a=THREE.MathUtils.lerp(arcStart,-Math.PI/2,i/36);const x=MECHANICS.baffleX+(MECHANICS.baffleRadius-.025)*Math.cos(a),y=MECHANICS.baffleY+(MECHANICS.baffleRadius-.025)*Math.sin(a);if(i===0)section.moveTo(x,y);else section.lineTo(x,y);}
-  for(let i=36;i>=0;i--){const a=THREE.MathUtils.lerp(arcStart,-Math.PI/2,i/36);section.lineTo(MECHANICS.baffleX+(MECHANICS.baffleRadius-.008)*Math.cos(a),MECHANICS.baffleY+(MECHANICS.baffleRadius-.008)*Math.sin(a));}section.closePath();
-  const baffleMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(section,{depth:1.64,bevelEnabled:false,curveSegments:24}),material(0xd5d8d5,.28,.58));
+  for(let i=0;i<=36;i++){
+    const a=THREE.MathUtils.lerp(arcStart,-Math.PI/2,i/36);
+    const x=MECHANICS.baffleX+(MECHANICS.baffleRadius-.025)*Math.cos(a),y=MECHANICS.baffleY+(MECHANICS.baffleRadius-.025)*Math.sin(a);
+    if(i===0)section.moveTo(x,y);else section.lineTo(x,y);
+  }
+  for(let i=36;i>=0;i--){
+    const a=THREE.MathUtils.lerp(arcStart,-Math.PI/2,i/36);
+    section.lineTo(MECHANICS.baffleX+(MECHANICS.baffleRadius-.008)*Math.cos(a),MECHANICS.baffleY+(MECHANICS.baffleRadius-.008)*Math.sin(a));
+  }
+  section.closePath();
+  const baffleMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(section,{depth:1.64,bevelEnabled:false,curveSegments:24}),material(0xd2d7d9,.26,.72));
   baffleMesh.position.z=MECHANICS.rollZ-.82;baffleMesh.castShadow=true;baffleMesh.receiveShadow=true;baffle.add(baffleMesh);
   const flatLength=MECHANICS.baffleX-MECHANICS.baffleFlatX;
-  const baffleFlat=box(baffle,flatLength,.017,1.64,(MECHANICS.baffleX+MECHANICS.baffleFlatX)/2,MECHANICS.guideY+.0165,.10,0xc9ceca);
+  const baffleFlat=box(baffle,flatLength,.018,1.64,(MECHANICS.baffleX+MECHANICS.baffleFlatX)/2,MECHANICS.guideY+.017,.10,material(0xcad0d2,.28,.68),.004);
   baffleFlat.name='Flat foot of curved stainless baffle';
-  const guideBlocks=new THREE.Group();guideBlocks.name='Two rectangular media guide bars';root.add(guideBlocks);
-  const upperGuide=box(guideBlocks,.30,.18,1.58,MECHANICS.guideX,MECHANICS.guideY+.18,.10,palette.silver);upperGuide.name='Upper rectangular guide';
-  box(guideBlocks,.28,.025,1.52,MECHANICS.guideX,MECHANICS.guideY+.2825,.10,palette.dark);
-  const lowerGuide=box(guideBlocks,.30,.20,1.58,MECHANICS.guideX,MECHANICS.guideY-.17,.10,palette.dark);lowerGuide.name='Lower rectangular guide';
-  // A thin formed bed follows the SAME curve, safely below the entire web.
-  // The old straight box intersected the paper and made a rectangular patch.
+
+  // Solid mechanical dancer pivot mount & torsion spring anchoring baffle to inner bulkhead
+  const dancerMount=new THREE.Group();dancerMount.name='Dancer pivot bracket';fixed.add(dancerMount);
+  cylinder(dancerMount,.16,.08,MECHANICS.baffleX,MECHANICS.baffleY,wz+.04,palette.dark,24);
+  cylinder(dancerMount,.075,.20,MECHANICS.baffleX,MECHANICS.baffleY,wz+.10,palette.silver,20);
+  // Torsion spring coils on dancer hub
+  for(let i=0;i<4;i++){
+    const coil=new THREE.Mesh(new THREE.TorusGeometry(.11,.014,8,20),housingMat(palette.silver));
+    coil.position.set(MECHANICS.baffleX,MECHANICS.baffleY,wz+.085+i*.028);dancerMount.add(coil);
+  }
+  // Curved support arm connecting pivot hub to inner edge of baffle plate
+  box(dancerMount,.12,.34,.08,MECHANICS.baffleX,MECHANICS.baffleY-.16,MECHANICS.rollZ-.78,palette.housingDark,.015);
+  // Rolled stainless outer edge flange on baffle
+  box(baffle,.16,.042,.04,MECHANICS.baffleFlatX+.08,MECHANICS.guideY+.032,.91,palette.silver,.008);
+
+  // ============================================================================
+  // 7. TRANSMISSIVE MEDIA SENSOR ASSEMBLY & CURVED STAINLESS MEDIA BED
+  // ============================================================================
+  const guideBlocks=new THREE.Group();guideBlocks.name='Transmissive & reflective media sensor assembly';root.add(guideBlocks);
+  // Upper sensor jaw (anchored all the way to inner bulkhead)
+  const upperGuide=box(guideBlocks,.34,.17,1.66,MECHANICS.guideX,MECHANICS.guideY+.185,.12,palette.housingDark,.022);
+  upperGuide.name='Upper media sensor housing';
+  // Stainless steel top stiffener cap on upper sensor jaw
+  box(guideBlocks,.31,.03,1.58,MECHANICS.guideX,MECHANICS.guideY+.28,.11,palette.silver,.006);
+  // Lower sensor jaw (anchored solidly to inner wall)
+  const lowerGuide=box(guideBlocks,.34,.22,1.66,MECHANICS.guideX,MECHANICS.guideY-.18,.12,palette.dark,.022);
+  lowerGuide.name='Lower media sensor housing';
+  // Bulkhead mounting block linking upper & lower sensor jaws to inner wall (no longer floating!)
+  box(fixed,.44,.62,.16,MECHANICS.guideX,MECHANICS.guideY,wz+.06,palette.dark,.02);
+  // Zebra Gold movable transmissive sensor slider tab + glowing red-amber optical sensor eye!
+  const sensorSlider=box(guideBlocks,.14,.09,.18,MECHANICS.guideX+.04,MECHANICS.guideY+.175,.36,palette.gold,.016);
+  sensorSlider.name='Gold adjustable media sensor slider';
+  const sensorBeam=new THREE.Mesh(
+    new THREE.CylinderGeometry(.024,.024,.03,14),
+    new THREE.MeshStandardMaterial({color:0xff4433,emissive:0xff2a1a,emissiveIntensity:1.1,roughness:.2})
+  );
+  sensorBeam.position.set(MECHANICS.guideX,MECHANICS.guideY-.065,.36);guideBlocks.add(sensorBeam);
+
+  // Curved brushed-stainless media bed following exact mediaHeightAt(x) profile (with crisp clearance below label web)
   const bedSection=new THREE.Shape(),bedProfile=[];
   for(let i=0;i<=64;i++){
-    const x=THREE.MathUtils.lerp(MECHANICS.guideX,MECHANICS.platenX+.23,i/64),y=mediaHeightAt(x)-.030;
+    const x=THREE.MathUtils.lerp(MECHANICS.guideX,MECHANICS.platenX+.23,i/64),y=mediaHeightAt(x)-.042;
     bedProfile.push({x,y});if(i===0)bedSection.moveTo(x,y);else bedSection.lineTo(x,y);
   }
-  for(let i=bedProfile.length-1;i>=0;i--)bedSection.lineTo(bedProfile[i].x,bedProfile[i].y-.045);bedSection.closePath();
-  const bed=new THREE.Mesh(new THREE.ExtrudeGeometry(bedSection,{depth:1.66,bevelEnabled:false}),material(0xd5d8d5,.28,.58));
-  bed.position.z=MECHANICS.rollZ-.83;bed.castShadow=true;bed.receiveShadow=true;bed.name='Curved stainless media bed';fixed.add(bed);
-  const platen=cylinder(fixed,MECHANICS.platenRadius,1.72,MECHANICS.platenX,MECHANICS.mediaY-MECHANICS.platenRadius,.10,0xf5f3e9);platen.name='Slim white front platen roller';
+  for(let i=bedProfile.length-1;i>=0;i--)bedSection.lineTo(bedProfile[i].x,bedProfile[i].y-.048);
+  bedSection.closePath();
+  const bed=new THREE.Mesh(new THREE.ExtrudeGeometry(bedSection,{depth:1.68,bevelEnabled:false}),housingMat(palette.silver));
+  bed.position.z=MECHANICS.rollZ-.84;bed.castShadow=true;bed.receiveShadow=true;bed.name='Curved stainless media bed';fixed.add(bed);
+  // Dark structural subframe cradle supporting the media bed from below
+  box(fixed,1.25,.24,1.52,-1.56,1.36,.08,palette.housingDark,.02);
+  // Chrome horizontal guide slide rail under outer media guide
+  const slideRail=cylinder(fixed,.034,1.62,-1.08,MECHANICS.guideY-.12,.10,palette.silver,18);
+  slideRail.name='Media guide chrome slide rail';
 
-  // A compact metal head carrier rises a short distance about its rear cross-shaft.
-  // The release handle is independently mounted on the upper FRONT cross-shaft,
-  // as shown in Zebra's open/close diagrams. It is NOT on this lower carrier.
-  const head=new THREE.Group();head.position.set(MECHANICS.headPivotX,MECHANICS.headPivotY,.10);root.add(head);head.name='Hinged printhead carrier';
-  // End the metal plate before the rear clamp. Previously both opaque boxes
-  // had the SAME top plane over a shared area, causing the flashing patch.
-  const headPlate=box(head,1.295,.16,1.67,-.9225,.10,0,palette.silver,true);headPlate.name='Printhead main metal plate';
-  box(head,1.53,.07,.10,-.78,.215,-.77,palette.silver);
-  box(head,1.53,.07,.10,-.78,.215,.77,palette.silver);
-  box(head,1.38,.12,1.53,-.76,-.04,0,palette.dark);
-  box(head,.14,.22,1.63,-1.48,-.025,0,palette.silver);
-  const headClamp=box(head,.23,.25,1.54,-.15,.055,0,palette.dark);headClamp.name='Separate rear printhead clamp';
-  const thermalFace=box(head,.30,.15,1.47,-1.45,-.15,0,0x26302f);thermalFace.name='Thermal head face above white platen';
-  
-  
-  cylinder(fixed,.11,1.89,MECHANICS.headPivotX,MECHANICS.headPivotY,.1,palette.silver);
-  const lever=new THREE.Group();lever.position.set(MECHANICS.leverX,MECHANICS.leverY,1.00);fixed.add(lever);
-  lever.name='Upper front printhead-open cam handle';
-  const axleRot=new THREE.Group();axleRot.position.set(MECHANICS.leverX,MECHANICS.leverY,0);fixed.add(axleRot);const leverAxle=cylinder(axleRot,.165,1.75,0,0,.10,palette.dark);leverAxle.name='Front printhead handle axle';
-  cylinder(lever,.225,.15,0,0,.025,palette.dark);
-  // Curved black C-shaped grip. The broad outboard side stays black; the
-  // yellow pad wraps around its FRONT-facing edge (towards printer front -X).
+  // Outer Adjustable Media Guide (sculpted carriage + gold thumb grip + green status LED)
+  const guide=new THREE.Group();guide.position.set(-1.08,MECHANICS.guideY+.025,.8525);root.add(guide);
+  const guideFence=box(guide,.30,.17,.06,0,.055,0,palette.dark,.016);guideFence.name='Outer adjustable media guide fence';
+  // Tapered lead-in chamfer lip on guide fence
+  box(guide,.10,.11,.04,.16,.035,-.01,palette.dark,.012);
+  // Sliding carriage base riding on the chrome rail
+  box(guide,.32,.06,.22,0,-.095,.07,palette.goldDark,.015);
+  // Signature Zebra Gold ergonomic thumb-grip tab
+  box(guide,.17,.12,.055,0,.035,.065,palette.gold,.018);
+  // Tiny grip ribs on gold tab
+  for(const rx of [-.04,0,.04])box(guide,.014,.07,.014,rx,.035,.094,palette.goldDark,.003);
+  // Green alignment status LED dot
+  const guideLed=new THREE.Mesh(
+    new THREE.SphereGeometry(.018,10,8),
+    new THREE.MeshStandardMaterial({color:0x66e06b,emissive:0x32bb46,emissiveIntensity:.95})
+  );
+  guideLed.position.set(0,.145,0);guide.add(guideLed);
+
+  // ============================================================================
+  // 8. WHITE PLATEN ROLLER, TOOLLESS BEARING LATCH & SERRATED TEAR-OFF BAR
+  // ============================================================================
+  const platenTex=ctex(256,128,(ctx,w,h)=>{
+    ctx.fillStyle='#f3f1e8';ctx.fillRect(0,0,w,h);
+    // Very faint radial micro-sheen bands so platen rotation is visibly smooth when feeding
+    ctx.fillStyle='#e8e5d8';
+    for(let i=0;i<8;i++)ctx.fillRect(i*32,0,4,h);
+  });
+  const platen=new THREE.Mesh(
+    new THREE.CylinderGeometry(MECHANICS.platenRadius,MECHANICS.platenRadius,1.66,40),
+    new THREE.MeshStandardMaterial({map:platenTex,roughness:.58,metalness:.02})
+  );
+  platen.rotation.x=Math.PI/2;
+  platen.position.set(MECHANICS.platenX,MECHANICS.mediaY-MECHANICS.platenRadius,.10);
+  platen.castShadow=true;platen.receiveShadow=true;platen.name='White ZT411 silicone platen roller';
+  fixed.add(platen);
+  // Steel core shaft + inner drive gear + outer toolless snap-in bearing clip
+  const platenY=MECHANICS.mediaY-MECHANICS.platenRadius;
+  cylinder(fixed,.055,1.94,MECHANICS.platenX,platenY,.08,palette.silver,20);
+  // Inner drive gear at bulkhead wall
+  cylinder(fixed,.17,.06,MECHANICS.platenX,platenY,wz+.05,palette.dark,24);
+  // Outer machined flange & toolless gold/black platen release latch tab
+  cylinder(fixed,.155,.045,MECHANICS.platenX,platenY,.97,palette.silver,22);
+  box(fixed,.24,.18,.08,MECHANICS.platenX-.02,platenY-.02,1.02,palette.dark,.02);
+  box(fixed,.12,.09,.05,MECHANICS.platenX-.08,platenY+.05,1.05,palette.gold,.012);
+
+  // Output Tear-Off Assembly (serrated stainless edge anchored by side brackets)
+  const output=new THREE.Group();root.add(output);
+  const tearX=MECHANICS.platenX-MECHANICS.platenRadius-.058;
+  const tearBar=box(output,.042,.032,1.58,tearX,MECHANICS.mediaY-.022,.10,palette.silver,.006);
+  tearBar.name='Stainless steel tear-off bar';
+  // Serrated stainless teeth along front edge
+  {
+    const n=46,z0=-.77,z1=.77,sh=new THREE.Shape();
+    sh.moveTo(z0,0);sh.lineTo(z1,0);
+    for(let i=n;i>=0;i--)sh.lineTo(z0+(z1-z0)*i/n,i%2?-.028:-.006);
+    sh.closePath();
+    const teeth=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.018,bevelEnabled:false}),housingMat(palette.silver));
+    teeth.rotation.y=-Math.PI/2;teeth.position.set(tearX+.01,MECHANICS.mediaY-.004,.10);
+    teeth.castShadow=true;output.add(teeth);
+  }
+  // Left & right stainless mounting brackets anchoring tear-off bar to chassis
+  for(const bz of [-.71,.91]){
+    box(output,.18,.12,.04,tearX+.07,MECHANICS.mediaY-.06,bz,palette.housingDark,.01);
+  }
+
+  // ============================================================================
+  // 9. PRINTHEAD MECHANISM, DUAL TOGGLE PRESSURE DIALS & GOLD CAM LEVER
+  // ============================================================================
+  const head=new THREE.Group();head.position.set(MECHANICS.headPivotX,MECHANICS.headPivotY,.10);root.add(head);
+  head.name='Hinged printhead carrier mechanism';
+
+  // Main cast-aluminum printhead carrier plate
+  const headPlate=box(head,1.30,.15,1.66,-.92,.10,0,palette.silver,.024);
+  headPlate.name='Cast-aluminum printhead carrier plate';
+  // Machined side stiffening cheeks + dark mounting flanges
+  box(head,1.50,.08,.11,-.78,.205,-.76,palette.silver,.014);
+  box(head,1.50,.08,.11,-.78,.205,.76,palette.silver,.014);
+  // Printhead lower heatsink / dark carrier chassis
+  box(head,1.38,.12,1.52,-.77,-.035,0,palette.dark,.018);
+  // Front protective brushed-steel brow plate
+  box(head,.14,.22,1.62,-1.48,-.03,0,palette.silver,.018);
+  // Signature Zebra Gold toolless printhead release latch on front-outer corner (clears lever cleanly)
+  const phLatch=box(head,.15,.10,.12,-1.40,.01,.84,palette.gold,.018);
+  phLatch.name='Gold toolless printhead release latch';
+  // Rear pivot clamp block on hinge shaft
+  const headClamp=box(head,.24,.26,1.56,-.14,.055,0,palette.dark,.022);
+  headClamp.name='Rear printhead pivot clamp';
+  // Thermal printhead ceramic bar + visible green PCB strip on underside (visible when head opens!)
+  const thermalFace=box(head,.28,.13,1.46,-1.45,-.145,0,0x1f2628,.012);
+  thermalFace.name='Thin-film thermal printhead ceramic bar';
+  box(head,.05,.025,1.44,-1.46,-.212,0,0x143d2a,.004); // Green PCB substrate strip
+  box(head,.025,.018,1.42,-1.52,-.212,0,0x2c363a,.002); // Ceramic heating line
+
+  // Data/power Molex connector block + curved flat ribbon harness into inner wall
+  box(head,.20,.085,.38,-.42,.215,-.18,0xe6e2d4,.01);
+  box(head,.16,.05,.32,-.42,.25,-.18,palette.dark,.008);
+  const cableCurve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-.42,.27,-.18),
+    new THREE.Vector3(-.38,.36,-.44),
+    new THREE.Vector3(-.22,.28,-.64),
+    new THREE.Vector3(-.08,.18,-.72)
+  ]);
+  const cableMesh=new THREE.Mesh(new THREE.TubeGeometry(cableCurve,16,.028,8,false),housingMat(palette.dark));
+  cableMesh.castShadow=true;head.add(cableMesh);
+
+  // Rear printhead hinge cross-shaft anchored to bulkhead
+  cylinder(fixed,.11,1.92,MECHANICS.headPivotX,MECHANICS.headPivotY,.10,palette.silver,28);
+  cylinder(fixed,.16,.06,MECHANICS.headPivotX,MECHANICS.headPivotY,wz+.04,palette.dark,24);
+
+  // ---- Upper Front Toggle Shaft & Dual Numbered Pressure Adjustment Toggles ----
+  const axleRot=new THREE.Group();axleRot.position.set(MECHANICS.leverX,MECHANICS.leverY,0);fixed.add(axleRot);
+  const leverAxle=cylinder(axleRot,.145,1.78,0,0,.12,palette.dark,28);
+  leverAxle.name='Upper toggle pressure bar';
+  cylinder(fixed,.21,.06,MECHANICS.leverX,MECHANICS.leverY,wz+.04,palette.housingDark,28);
+
+  // Numbered pressure dial texture (1 - 2 - 3 - 4)
+  const dialTex=ctex(256,64,(ctx,w,h)=>{
+    ctx.fillStyle='#1f2529';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#dce2e5';ctx.font='bold 24px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+    for(let i=0;i<4;i++){
+      const x=32+i*64;ctx.fillText(String(i+1),x,h/2);
+      ctx.fillStyle='#eab526';ctx.fillRect(x-1,4,2,10);ctx.fillStyle='#dce2e5';
+    }
+  });
+  const dialMat=new THREE.MeshStandardMaterial({map:dialTex,roughness:.42,metalness:.18});
+
+  // Two sliding ZT411 printhead pressure toggle assemblies
+  for(const pz of [-.38,.60]){
+    const tg=new THREE.Group();tg.position.set(0,0,pz);axleRot.add(tg);
+    // Clamping collar around upper toggle bar
+    cylinder(tg,.185,.16,0,0,0,palette.dark,24);
+    // Stepped numbered cylindrical pressure housing
+    const dialBody=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.30,24),dialMat);
+    dialBody.position.set(0,-.30,0);dialBody.castShadow=true;tg.add(dialBody);
+    // Knurled adjustment ring & gold indicator band
+    const ring1=new THREE.Mesh(new THREE.CylinderGeometry(.122,.122,.05,20),housingMat(palette.housingDark));
+    ring1.position.set(0,-.18,0);tg.add(ring1);
+    const goldBand=new THREE.Mesh(new THREE.CylinderGeometry(.116,.116,.032,20),housingMat(palette.gold));
+    goldBand.position.set(0,-.44,0);tg.add(goldBand);
+    // Steel plunger rod + helical compression spring coils pushing down on printhead carrier
+    const plunger=new THREE.Mesh(new THREE.CylinderGeometry(.044,.044,.26,16),housingMat(palette.silver));
+    plunger.position.set(0,-.58,0);tg.add(plunger);
+    for(let c=0;c<4;c++){
+      const coil=new THREE.Mesh(new THREE.TorusGeometry(.070,.012,8,18),housingMat(palette.silver));
+      coil.rotation.x=Math.PI/2;coil.position.set(0,-.49-c*.044,0);tg.add(coil);
+    }
+    // Lower pressure foot pad
+    const foot=new THREE.Mesh(new THREE.CylinderGeometry(.080,.085,.045,18),housingMat(palette.dark));
+    foot.position.set(0,-.695,0);tg.add(foot);
+  }
+
+  // ---- Printhead-Open Cam Lever (Contoured Black C-Handle + Gold Front Touchpoint Pad) ----
+  const lever=new THREE.Group();lever.position.set(MECHANICS.leverX,MECHANICS.leverY,1.02);fixed.add(lever);
+  lever.name='Printhead-open cam handle';
+  // Machined hub & center hex bolt
+  cylinder(lever,.195,.14,0,0,.02,palette.dark,28);
+  cylinder(lever,.105,.04,0,0,.095,palette.silver,20);
+  cylinder(lever,.048,.045,0,0,.105,palette.dark,6);
+  // Curved ergonomic C-shaped black lever body
   const gripShape=new THREE.Shape();
   gripShape.moveTo(-.12,-.12);gripShape.bezierCurveTo(-.18,-.31,-.13,-.47,-.21,-.57);
   gripShape.bezierCurveTo(-.27,-.67,-.14,-.75,-.04,-.66);
   gripShape.bezierCurveTo(.12,-.48,.17,-.28,.10,-.14);gripShape.lineTo(-.12,-.12);
-  const grip=new THREE.Mesh(new THREE.ExtrudeGeometry(gripShape,{depth:.13,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:2,steps:1}),material(palette.dark));
-  grip.position.z=-.02;grip.castShadow=true;lever.add(grip);
-  const frontEdge=new THREE.CubicBezierCurve(new THREE.Vector2(-.12,-.12),new THREE.Vector2(-.18,-.31),new THREE.Vector2(-.13,-.47),new THREE.Vector2(-.21,-.57));
+  const grip=new THREE.Mesh(
+    new THREE.ExtrudeGeometry(gripShape,{depth:.13,bevelEnabled:true,bevelSize:.014,bevelThickness:.014,bevelSegments:3,steps:1}),
+    housingMat(palette.dark)
+  );
+  grip.position.z=-.02;grip.castShadow=true;grip.receiveShadow=true;lever.add(grip);
+
+  // Signature Zebra Gold front-facing ergonomic touchpoint insert
+  const frontEdge=new THREE.CubicBezierCurve(
+    new THREE.Vector2(-.12,-.12),new THREE.Vector2(-.18,-.31),
+    new THREE.Vector2(-.13,-.47),new THREE.Vector2(-.21,-.57)
+  );
   const insertShape=new THREE.Shape(),padPoints=[];
   for(let i=0;i<=24;i++){
-    const u=THREE.MathUtils.lerp(.23,.98,i/24),point=frontEdge.getPoint(u),tangent=frontEdge.getTangent(u);
+    const u=THREE.MathUtils.lerp(.20,.98,i/24),point=frontEdge.getPoint(u),tangent=frontEdge.getTangent(u);
     const outward=new THREE.Vector2(tangent.y,-tangent.x).normalize();padPoints.push({point,outward});
-    const face=point.clone().addScaledVector(outward,.018);if(i===0)insertShape.moveTo(face.x,face.y);else insertShape.lineTo(face.x,face.y);
+    const face=point.clone().addScaledVector(outward,.020);
+    if(i===0)insertShape.moveTo(face.x,face.y);else insertShape.lineTo(face.x,face.y);
   }
-  for(let i=padPoints.length-1;i>=0;i--){const {point,outward}=padPoints[i],seat=point.clone().addScaledVector(outward,-.006);insertShape.lineTo(seat.x,seat.y);}insertShape.closePath();
-  const insert=new THREE.Mesh(new THREE.ExtrudeGeometry(insertShape,{depth:.095,bevelEnabled:false}),material(palette.gold));
-  insert.position.z=-.002;insert.castShadow=true;insert.name='Yellow front-facing handle grip';lever.add(insert);
-  // Direct Thermal teaching view: omit both ribbon spindles and all ribbon.
+  for(let i=padPoints.length-1;i>=0;i--){
+    const {point,outward}=padPoints[i],seat=point.clone().addScaledVector(outward,-.008);
+    insertShape.lineTo(seat.x,seat.y);
+  }
+  insertShape.closePath();
+  const insert=new THREE.Mesh(new THREE.ExtrudeGeometry(insertShape,{depth:.10,bevelEnabled:false}),housingMat(palette.gold));
+  insert.position.z=-.005;insert.castShadow=true;insert.name='Gold printhead-open handle grip';lever.add(insert);
 
-  const guide=new THREE.Group();guide.position.set(-1.08,MECHANICS.guideY+.025,.8525);root.add(guide);
-  const guideFence=box(guide,.25,.17,.065,0,.06,0,palette.dark);guideFence.name='Fixed same-width media guide fence';
-  box(guide,.29,.045,.19,0,-.085,.075,palette.goldDark);
-  box(guide,.13,.08,.03,0,.02,.045,palette.gold);
-  const output=new THREE.Group();root.add(output);
-  // One narrow tear-off edge immediately in front of the slim white roller.
-  // The former large front crossbar and its duplicate have been removed.
-  const tearBar=box(output,.035,.026,1.54,MECHANICS.platenX-MECHANICS.platenRadius-.06,MECHANICS.mediaY-.018,.10,0xb8c2bd);
-  tearBar.name='Slim tear-off edge beside white roller';tearBar.material.metalness=.62;tearBar.material.roughness=.36;
-
-  try{
-    const dm=(c,r=.5,m=.1)=>material(c,r,m);
-    const mk=(geo,mat,parent,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
-    const ctex=(w,h,fn)=>{const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;};
-    const decal=(w,h,x,y,z,map)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map,roughness:.7,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));m.position.set(x,y,z);m.receiveShadow=true;fixed.add(m);return m;};
-    const wz=MECHANICS.innerWallFace+.003;
-    // Inner-wall stickers: hot-surface warning, media-path diagram, rating label.
-    // Cover-plate screws.
-    for(const sx of[-2.0,2.0])for(const sy of[.8,3.25]){const s=mk(new THREE.CylinderGeometry(.045,.045,.02,14),dm(0xb9c0be,.35,.6),fixed,sx,sy,wz);s.rotation.x=Math.PI/2;const sl=mk(new THREE.BoxGeometry(.06,.01,.004),dm(0x3a4244),fixed,sx,sy,wz+.011);sl.rotation.z=.6;}
-    // Printhead carrier: pressure-adjust knobs, circuit board, connector block.
-    for(const pz of[-.43,.63]){
-      mk(new THREE.CylinderGeometry(.21,.21,.07,24),dm(0x20282a,.5,.2),axleRot,0,0,pz).rotation.x=Math.PI/2;
-      mk(new THREE.CylinderGeometry(.105,.105,.42,24),dm(0x1a2123,.5,.25),axleRot,0,-.36,pz);
-      mk(new THREE.CylinderGeometry(.115,.115,.05,24),dm(0x2b3436,.45,.3),axleRot,0,-.20,pz);
-      mk(new THREE.CylinderGeometry(.065,.065,.12,18),new THREE.MeshStandardMaterial({color:0xaab3b2,roughness:.35,metalness:.7,flatShading:true}),axleRot,0,-.63,pz);
-      mk(new THREE.CylinderGeometry(.07,.07,.04,18),dm(palette.gold,.5,.1),axleRot,0,-.69,pz);
-    }
-    
-    
-    mk(new THREE.BoxGeometry(.18,.06,.4),dm(0xe9e5d6,.6,0),head,-.35,.215,0);
-    // Lever hub screw.
-    mk(new THREE.CylinderGeometry(.09,.09,.04,16),dm(palette.silver,.3,.7),lever,0,0,.12).rotation.x=Math.PI/2;
-    // Serrated tear-off edge.
-    {const n=44,z0=-.77,z1=.77,sh=new THREE.Shape();sh.moveTo(z0,0);sh.lineTo(z1,0);for(let i=n;i>=0;i--)sh.lineTo(z0+(z1-z0)*i/n,i%2?-.03:-.008);sh.closePath();
-     const t=mk(new THREE.ExtrudeGeometry(sh,{depth:.02,bevelEnabled:false}),dm(0xc9d0cc,.3,.7),output,MECHANICS.platenX-MECHANICS.platenRadius-.045,MECHANICS.mediaY-.004,.10);t.rotation.y=-Math.PI/2;}
-    // Platen end flange.
-    const pf=cylinder(fixed,.15,.05,MECHANICS.platenX,MECHANICS.mediaY-MECHANICS.platenRadius,.10+.89,palette.silver,20);pf.name='Platen end flange';
-    // Door window gasket frame.
-    for(const sy of[.62,-.62])box(coverSide,5.08,.06,.07,-.06,-1.02+sy,.02,0x2f373a);
-    for(const sx of[-2.5,2.5])box(coverSide,.06,1.3,.07,-.06+sx,-1.02,.02,0x2f373a);
-    window.material.roughness=.08;window.material.envMapIntensity=1.6;
-    // Hinge knuckles.
-    for(const hx of[-1.9,0,1.9]){const hk=cylinder(fixed,.12,.5,hx,3.75,-1.1,0x39434a);hk.rotation.set(0,0,Math.PI/2);}
-    // Media-sensor status LED on the guide fence.
-    mk(new THREE.SphereGeometry(.02,10,8),new THREE.MeshStandardMaterial({color:0x66d36a,emissive:0x33aa44,emissiveIntensity:.9}),guide,0,.15,0);
-
-    // ---- Rear casting: raised frame lip, motor boss behind the supply hanger, vent slots.
-    const lip=0x9aa3a4;
-    box(fixed,4.9,.05,.04,0,3.36,wz+.02,lip);box(fixed,4.9,.05,.04,0,.64,wz+.02,lip);
-    for(const sx of[-2.45,2.45])box(fixed,.05,2.75,.04,sx,2.0,wz+.02,lip);
-    cylinder(fixed,.42,.05,MECHANICS.rollX,MECHANICS.hangerY,wz+.03,0x59656a,48);
-    for(let i=0;i<6;i++){const a=i*Math.PI/3;cylinder(fixed,.03,.03,MECHANICS.rollX+.33*Math.cos(a),MECHANICS.hangerY+.33*Math.sin(a),wz+.06,palette.silver,10);}
-    // ---- Ribbon supply / take-up spindles (bare: direct-thermal view), as on the real ZT400 interior.
-    for(const [sx,sy] of [[-.05,3.05],[-1.25,3.05]]){
-      cylinder(fixed,.23,.06,sx,sy,wz+.03,0x3b4549,32);
-      cylinder(fixed,.15,.50,sx,sy,wz+.31,0x7a8588,32);
-      for(let i=0;i<6;i++)cylinder(fixed,.165,.018,sx,sy,wz+.12+i*.075,0x2a3234,32);
-      cylinder(fixed,.09,.05,sx,sy,wz+.58,palette.gold,24);
-    }
-    // ---- Window glare so the door reads as glass.
-    {const gl=new THREE.Mesh(new THREE.PlaneGeometry(4.9,1.18),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,map:ctex(512,128,(c,w,h)=>{c.clearRect(0,0,w,h);const st=[[60,70,.16],[150,40,.08],[330,90,.12]];for(const [x,wd,a] of st){c.fillStyle='rgba(255,255,255,'+a+')';c.beginPath();c.moveTo(x+40,0);c.lineTo(x+40+wd,0);c.lineTo(x+wd,h);c.lineTo(x,h);c.closePath();c.fill();}})}));gl.position.set(-.06,-1.02,.05);gl.renderOrder=5;coverSide.add(gl);}
-    // ---- Door finger recess + latch on the lower edge.
-    box(coverSide,.9,.06,.05,0,-2.74,.1,0x1b2123);box(coverSide,.5,.03,.03,0,-2.74,.13,palette.silver);
-  }catch(e){console.warn('detail pass skipped',e);}
-  const anchorObjects={ cover:coverSide, lever, head, newRoll:newRoll.group, guide, output };
-  const targets={cover:new THREE.Vector3(.9,-1.8,.06),lever:new THREE.Vector3(-.10,-.48,.15),head:new THREE.Vector3(-.8,.15,.8),newRoll:new THREE.Vector3(0,.35,.76),guide:new THREE.Vector3(0,.20,.08),output:new THREE.Vector3(0,.02,.65)};
+  // ============================================================================
+  // 10. ANCHORS, INSTRUCTION OUTLINES & KINEMATIC STATE UPDATE
+  // ============================================================================
+  const anchorObjects={cover:coverSide,lever,head,newRoll:newRoll.group,guide,output};
+  const targets={
+    cover:new THREE.Vector3(.9,-1.8,.06),lever:new THREE.Vector3(-.10,-.48,.15),
+    head:new THREE.Vector3(-.8,.15,.8),newRoll:new THREE.Vector3(0,.35,.76),
+    guide:new THREE.Vector3(0,.20,.08),output:new THREE.Vector3(0,.02,.65)
+  };
   const groups={cover,lever,head,newRoll:newRoll.group,guide,output,supplyGuide,baffle,guideBlocks};
+
   root.updateMatrixWorld(true);
   const closedBodySize=new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
-  // Outline the active part without recoloring black plastics or gold touchpoints.
+
+  // Subtle gold instructional edge highlights ONLY on primary interactive silhouettes
+  const highlightTargets={
+    cover:[doorMesh],
+    lever:[grip],
+    head:[headPlate],
+    newRoll:[],
+    guide:[guideFence],
+    output:[tearBar],
+    supplyGuide:[limiterCap],
+    baffle:[baffleMesh],
+    guideBlocks:[upperGuide]
+  };
   const instructionEdges=[];
-  for(const group of Object.values(groups))group.traverse(obj=>{
-    if(!obj.isMesh||obj.userData.instructionOutline||!['BoxGeometry','ExtrudeGeometry','CylinderGeometry'].includes(obj.geometry.type))return;
-    const line=new THREE.LineSegments(new THREE.EdgesGeometry(obj.geometry,28),new THREE.LineBasicMaterial({color:0xdbad3b,transparent:true,opacity:.78}));
-    line.visible=false;line.renderOrder=2;obj.add(line);obj.userData.instructionOutline=line;instructionEdges.push(line);
-  });
-  function highlight(names,intensity=.22) {
-    for(const line of instructionEdges)line.visible=false;
-    for(const name of names)groups[name]?.traverse(obj=>{const line=obj.userData?.instructionOutline;if(line){line.visible=true;line.material.opacity=.60+intensity;}});
+  for(const [name,meshes] of Object.entries(highlightTargets)){
+    for(const obj of meshes){
+      const line=new THREE.LineSegments(new THREE.EdgesGeometry(obj.geometry,35),new THREE.LineBasicMaterial({color:0xf0be34,transparent:true,opacity:.68}));
+      line.visible=false;line.renderOrder=2;obj.add(line);obj.userData.instructionOutline=line;
+      instructionEdges.push({name,line});
+    }
   }
-  function getAnchor(name) {return anchorObjects[name].localToWorld(targets[name].clone());}
-  function setState(s) {
-    cover.rotation.x=-2.65*s.cover;
+  function highlight(names,intensity=.16){
+    const set=new Set(names);
+    for(const item of instructionEdges){
+      const on=set.has(item.name);
+      item.line.visible=on;
+      if(on)item.line.material.opacity=.45+intensity;
+    }
+  }
+  function getAnchor(name){return anchorObjects[name].localToWorld(targets[name].clone());}
+
+  function setState(s){
+    // Unified hinged media access cover swings cleanly up & over the top spine
+    // (front upper hood stays seamlessly mated to the side door with zero clipping).
+    cover.rotation.x=-2.58*s.cover;
     coverSide.rotation.x=0;
-    // Keep the fascia opaque: overlapping transparent front/back faces used to
-    // change sort order and flicker as the camera moved.
-    window.material.opacity=.20;
-    head.rotation.z=-.32*s.head;
-    lever.rotation.z=.90*s.lever;axleRot.rotation.z=.90*s.lever;
+
+    windowMat.opacity=.20;
+    // Interior illumination LED ramps on smoothly when the media door opens
+    interiorLight.intensity=1.6*Math.min(1,s.cover*2.5);
+    interiorLedMat.emissiveIntensity=.15+1.1*Math.min(1,s.cover*2.5);
+
+    // Smooth open angle with generous mechanical clearance under the upper toggle bar
+    head.rotation.z=-.27*s.head;
+    lever.rotation.z=.90*s.lever;
+    axleRot.rotation.z=.90*s.lever;
     guide.position.z=s.guide;
-    // Both supply stops are fixed. The new roll slides on from the open side.
-    newRoll.group.visible=s.newVisible;newRoll.group.position.z=MECHANICS.rollZ+3.1*(1-s.newIn);
+    newRoll.group.visible=s.newVisible;
+    newRoll.group.position.z=MECHANICS.rollZ+3.1*(1-s.newIn);
     newRoll.group.position.y=MECHANICS.hangerY-MECHANICS.rollSeatDrop*s.rollSeat;
     platen.rotation.y=-s.feed/MECHANICS.platenRadius;
-    // Closing the head does NOT make the display blue. READY is gated by the
-    // completed automatic two-label movement after the PAUSE key is pressed.
+
     updateScreen(s.status);
     panel.setPausePress(s.pausePress);
+
     const threading=s.step===2;
-    for(const plate of [baffleMesh,baffleFlat]){plate.material.transparent=threading;plate.material.opacity=threading?.30:1;plate.material.depthWrite=!threading;}
-    let active=[s.referenceTime<9?['cover']:['head','lever'],['newRoll','supplyGuide'],['baffle','guideBlocks','head'],['head','lever'],s.referenceTime<75?['cover']:['output']][s.step];
-    if(threading)active=s.stage==='roll'?['newRoll']:s.stage==='baffle'?['baffle']:s.stage==='blocks'?['guideBlocks']:s.stage==='head'?['head']:['output'];
+    for(const plate of [baffleMesh,baffleFlat]){
+      plate.material.transparent=threading;
+      plate.material.opacity=threading?.28:1;
+      plate.material.depthWrite=!threading;
+    }
+    let active=[s.referenceTime<9?(s.cover>.03&&s.cover<.97?['cover']:[]):['head','lever'],['supplyGuide'],['baffle','guideBlocks','head'],['head','lever'],s.referenceTime<75?(s.cover>.03&&s.cover<.97?['cover']:[]):['output']][s.step];
+    if(threading)active=s.stage==='roll'?[]:s.stage==='baffle'?['baffle']:s.stage==='blocks'?['guideBlocks']:s.stage==='head'?['head']:['output'];
     highlight(active,.10);
     panel.pauseCue.visible=s.pauseCue;
   }
+
   return {root,cover,head,headPlate,headClamp,lever,leverAxle,handleGrip:grip,handlePad:insert,guide,newRoll,panel,baffle,guideBlocks,supplyGuide,limiter,hanger,innerWall,base,bed,platen,thermalFace,tearBar,closedBodySize,setState,getAnchor,updateScreen};
 }
 
 return {createPrinter,MECHANICS,DIMENSIONS_MM,mediaHeightAt};
 })();
+
 const {createPaper}=(()=>{
 const M=MECHANICS;
 
-// All points lie in the x/y media-path plane. The strip width runs along z.
-// A tangent joins the roll to the underside of a stainless curved plate.
-function makeMediaPath(radius,feed=0) {
+function makeMediaPath(radius,feed=0){
   const points=[];
-  const dx=M.baffleX-M.rollX, dy=M.baffleY-M.rollY;
+  const dx=M.baffleX-M.rollX,dy=M.baffleY-M.rollY;
   const angle=Math.atan2(dy,dx)-Math.acos((radius+M.baffleRadius)/Math.hypot(dx,dy));
-  const nx=Math.cos(angle), ny=Math.sin(angle);
+  const nx=Math.cos(angle),ny=Math.sin(angle);
   const start=new THREE.Vector3(M.rollX+radius*nx,M.rollY+radius*ny,M.rollZ);
   const tangent=new THREE.Vector3(M.baffleX-M.baffleRadius*nx,M.baffleY-M.baffleRadius*ny,M.rollZ);
   points.push(start,tangent);
   const startAngle=Math.atan2(-ny,-nx);
-  for(let i=1;i<=32;i++) {
+  for(let i=1;i<=32;i++){
     const a=THREE.MathUtils.lerp(startAngle,-Math.PI/2,i/32);
     points.push(new THREE.Vector3(M.baffleX+M.baffleRadius*Math.cos(a),M.baffleY+M.baffleRadius*Math.sin(a),M.rollZ));
   }
-  // Below the curved plate, BETWEEN the two rectangular bars, then UNDER the
-  // head and out the front. There is no separate sensor demonstration or roller.
   points.push(new THREE.Vector3(M.baffleFlatX,M.guideY,M.rollZ));
-  // Stay low and level through the complete guide-block gap. Then climb gently
-  // towards the white roller beneath the front end of the printhead.
   points.push(new THREE.Vector3(M.guideX+M.guideHalfLength,M.guideY,M.rollZ));
   const runStart=M.guideX-M.guideHalfLength;
   points.push(new THREE.Vector3(runStart,M.guideY,M.rollZ));
-  // Cubic Hermite: a shallow rising run, horizontal at both ends, so the label
-  // arrives tangent to the TOP of the white platen rather than cutting into it.
-  for(let i=1;i<=32;i++) {
+  for(let i=1;i<=32;i++){
     const x=THREE.MathUtils.lerp(runStart,M.platenX,i/32);
     points.push(new THREE.Vector3(x,mediaHeightAt(x),M.rollZ));
   }
   points.push(new THREE.Vector3(M.frontX,M.mediaY,M.rollZ));
-  // Extend one fixed hanging curve by the physical fed length. Stretching its
-  // horizontal dimensions would advance more than the requested label count.
   const arcLength=u=>.36*(u*Math.hypot(1,u)+Math.asinh(u));
   let tailEnd=1;
   if(feed>0){
@@ -674,7 +1427,7 @@ function makeMediaPath(radius,feed=0) {
     for(let i=0;i<30;i++){const mid=(low+high)/2;if(arcLength(mid)<target)low=mid;else high=mid;}
     tailEnd=(low+high)/2;
   }
-  for(let i=1;i<=44;i++) {
+  for(let i=1;i<=44;i++){
     const u=tailEnd*i/44;
     points.push(new THREE.Vector3(M.frontX-.72*u,M.mediaY-.36*u*u,M.rollZ));
   }
@@ -683,25 +1436,26 @@ function makeMediaPath(radius,feed=0) {
   for(let i=1;i<points.length;i++){length+=points[i].distanceTo(points[i-1]);cumulative.push(length);}
   return {points,cumulative,length,rollAngle:angle};
 }
-function atDistance(path,d,out) {
+function atDistance(path,d,out){
   d=Math.max(0,Math.min(path.length,d));
   let low=0,high=path.cumulative.length-1;
   while(high-low>1){const mid=(low+high)>>1;if(path.cumulative[mid]<d)low=mid;else high=mid;}
   const a=path.cumulative[low],b=path.cumulative[high];
   return out.copy(path.points[low]).lerp(path.points[high],(d-a)/(b-a||1));
 }
-function labelTexture() {
+function labelTexture(){
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#d9d7cd';ctx.fillRect(0,0,256,256);
-  const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();};ctx.fillStyle='#fffef4';rr(6,8,244,241,16);ctx.fill();
-  ctx.strokeStyle='#cfcfc6';ctx.lineWidth=1.5;rr(6.5,8.5,243,240,16);ctx.stroke();
+  ctx.fillStyle='#dad7cc';ctx.fillRect(0,0,256,256);
+  const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();};
+  ctx.fillStyle='#fffef6';rr(7,9,242,238,16);ctx.fill();
+  ctx.strokeStyle='#cbc9be';ctx.lineWidth=1.8;rr(7.5,9.5,241,237,16);ctx.stroke();
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.RepeatWrapping;texture.anisotropy=8;
   return texture;
 }
 const textureCache={};
-function createPaper(radius) {
+function createPaper(radius){
   const group=new THREE.Group();group.name='Procedural continuous label web';
   const segments=224;
   const positions=new Float32Array((segments+1)*2*3),uvs=new Float32Array((segments+1)*2*2);
@@ -712,23 +1466,20 @@ function createPaper(radius) {
   geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2).setUsage(THREE.DynamicDrawUsage));
   geometry.setIndex(index);
   textureCache.labels??=labelTexture();
-  const material=new THREE.MeshStandardMaterial({map:textureCache.labels,color:0xffffff,roughness:.85,metalness:0,side:THREE.DoubleSide});
-  // Keep the instructional web legible: the raised head's rectangular shadow
-  // looked like an object covering it. Depth testing remains fully enabled;
-  // the formed support really is below the paper rather than drawn over it.
+  const material=new THREE.MeshStandardMaterial({map:textureCache.labels,color:0xffffff,roughness:.84,metalness:0,side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=false;mesh.frustumCulled=false;group.add(mesh);
   const point=new THREE.Vector3(),tip=new THREE.Vector3();
   const originalPath=makeMediaPath(radius,0);
   let cachedFeed=-1,cachedPath;
-  function update(reveal,feed=0) {
+  function update(reveal,feed=0){
     if(feed!==cachedFeed){cachedPath=makeMediaPath(radius,feed);cachedFeed=feed;}
     const length=reveal*originalPath.length+feed;
     group.visible=length>.005;
     const path=cachedPath;
-    for(let i=0;i<=segments;i++) {
+    for(let i=0;i<=segments;i++){
       const d=length*i/segments;
       atDistance(path,d,point);
-      for(let side=0;side<2;side++) {
+      for(let side=0;side<2;side++){
         const vertex=(i*2+side)*3;
         positions[vertex]=point.x;positions[vertex+1]=point.y;positions[vertex+2]=point.z+(side-.5)*M.mediaWidth;
         const uv=(i*2+side)*2;uvs[uv]=side;uvs[uv+1]=(d-length)/LABEL_PITCH;
@@ -743,13 +1494,11 @@ function createPaper(radius) {
   return {group,update,get tip(){return tip;},fullLength:originalPath.length};
 }
 
-
 return {createPaper};
 })();
+
 const {frameCamera}=(()=>{
 
-// Fit all eight corners in view space. This uses the actual screen aspect ratio,
-// including portrait phones and rotation, instead of a desktop-width minimum.
 function frameCamera(camera,shot,scale,aspect,view={yaw:0,pitch:0}){
   aspect=Math.max(.1,aspect);
   const portrait=Math.max(0,Math.min(1,(1.05-aspect)/.35));
@@ -773,12 +1522,11 @@ function frameCamera(camera,shot,scale,aspect,view={yaw:0,pitch:0}){
 
 return {frameCamera};
 })();
+
 const {createDragView}=(()=>{
 
-// A temporary camera offset only. This controller never touches the playback
-// clock, mechanical state or the timeline's cinematic camera shots.
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
-class TemporaryView {
+class TemporaryView{
   constructor(){this.reset();}
   reset(){this.yaw=0;this.pitch=0;this.pointer=null;this.returning=null;}
   sample(now){
@@ -796,8 +1544,8 @@ class TemporaryView {
   }
   move(id,x,y){
     if(this.pointer!==id)return false;
-    this.yaw=clamp(this.start.yaw-(x-this.start.x)/this.start.span*Math.PI,-1.35,1.35);
-    this.pitch=clamp(this.start.pitch-(y-this.start.y)/this.start.span*Math.PI*.65,-.60,.60);return true;
+    this.yaw=clamp(this.start.yaw-(x-this.start.x)/this.start.span*Math.PI,-Math.PI,Math.PI);
+    this.pitch=clamp(this.start.pitch-(y-this.start.y)/this.start.span*Math.PI*.65,-.65,.65);return true;
   }
   release(id,now){
     if(this.pointer===null||this.pointer!==id)return false;
@@ -807,8 +1555,8 @@ class TemporaryView {
 }
 function createDragView(element,onChange,now=()=>performance.now()){
   const view=new TemporaryView(),owner=element.ownerDocument?.defaultView??window;
-  function capture(id){try{element.setPointerCapture?.(id);}catch{/* Keep the gesture usable in embedded browsers. */}}
-  function uncapture(id){try{if(element.hasPointerCapture?.(id))element.releasePointerCapture(id);}catch{/* Capture may already have been cancelled by the browser. */}}
+  function capture(id){try{element.setPointerCapture?.(id);}catch{}}
+  function uncapture(id){try{if(element.hasPointerCapture?.(id))element.releasePointerCapture(id);}catch{}}
   function down(event){
     if(event.isPrimary===false||event.button!==0)return;
     const rect=element.getBoundingClientRect();
@@ -833,9 +1581,9 @@ function createDragView(element,onChange,now=()=>performance.now()){
 
 return {createDragView};
 })();
+
 const {createUI}=(()=>{
 
-// Only two small icon controls. No headings, captions, sidebar or footer.
 function createUI(){
   const toggle=document.getElementById('toggle'),restart=document.getElementById('restart');
   const loading=document.getElementById('loading'),error=document.getElementById('error');
@@ -856,20 +1604,24 @@ function start(){
   const canvas=document.getElementById('scene'),viewport=document.getElementById('viewport');
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0xeef0ec);
-  scene.add(new THREE.HemisphereLight(0xffffff,0xa5aca1,2.1));
-  try{const pm=new THREE.PMREMGenerator(renderer),env=new THREE.Scene();env.background=new THREE.Color(0xcfd6d0);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x9fa8a0,1.95));
+  try{
+    const pm=new THREE.PMREMGenerator(renderer),env=new THREE.Scene();env.background=new THREE.Color(0xd2d8d3);
     const sp=(w,h,x,y,z,i)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(i,i,i),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);env.add(m);};
-    sp(10,6,-6,8,6,6);sp(8,8,8,4,-5,3);sp(14,4,0,10,0,2.5);sp(6,6,-8,2,-6,1.5);
-    scene.environment=pm.fromScene(env,.04).texture;scene.environmentIntensity=.4;}catch(e){console.warn('env map skipped',e);}
-  const light=new THREE.DirectionalLight(0xfffdf5,3);light.position.set(-3,9,7);light.castShadow=true;
+    sp(12,7,-6,9,7,6.5);sp(9,9,8,5,-5,3.4);sp(15,5,0,11,0,3.0);sp(7,7,-8,3,-6,1.8);
+    scene.environment=pm.fromScene(env,.04).texture;scene.environmentIntensity=.55;
+  }catch(e){console.warn('env map skipped',e);}
+  const light=new THREE.DirectionalLight(0xfffef8,2.9);light.position.set(-3.5,9.5,7.2);light.castShadow=true;
   light.shadow.mapSize.set(2048,2048);Object.assign(light.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:.5,far:30});
-  light.shadow.normalBias=.025;light.shadow.bias=-.0001;scene.add(light);
-  const fill=new THREE.DirectionalLight(0xe3eceb,1.3);fill.position.set(4,6,-4);scene.add(fill);
+  light.shadow.normalBias=.022;light.shadow.bias=-.0001;scene.add(light);
+  const fill=new THREE.DirectionalLight(0xe4eff2,1.35);fill.position.set(4.5,6.2,-4.5);scene.add(fill);
+  const rim=new THREE.DirectionalLight(0xf6f9fa,.75);rim.position.set(6,4,5);scene.add(rim);
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0xeef0ec,roughness:1}));
   floor.rotation.x=-Math.PI/2;floor.position.y=-.07;floor.receiveShadow=true;scene.add(floor);
+
   const printer=createPrinter();printer.root.updateMatrixWorld(true);
   const size=printer.closedBodySize;
   const scale=new THREE.Vector3(DIMENSIONS_MM.depth/100/size.x,DIMENSIONS_MM.height/100/size.y,DIMENSIONS_MM.width/100/size.z);
@@ -877,6 +1629,8 @@ function start(){
   const paper=createPaper(MECHANICS.newRadius);assembly.add(printer.root,paper.group);
   const camera=new THREE.OrthographicCamera(-5,5,5,-5,.1,100),clock=new AnimationClock(performance.now());
   const params=new URLSearchParams(location.search);
+  const urlYaw=params.has('yaw')&&Number.isFinite(Number(params.get('yaw')))?Number(params.get('yaw')):0;
+  const urlPitch=params.has('pitch')&&Number.isFinite(Number(params.get('pitch')))?Number(params.get('pitch')):0;
   if(params.has('t')&&Number.isFinite(Number(params.get('t')))){clock.seek(Number(params.get('t')),performance.now());clock.playing=false;}
   let width=1,height=1,dirty=true,lastTime=-1,lastRender=-1,frames=0,failed=false,lastViewYaw=0,lastViewPitch=0;
   const dragView=createDragView(canvas,()=>{dirty=true;});
@@ -891,7 +1645,9 @@ function start(){
     try{
       if(document.hidden){clock.last=now;requestAnimationFrame(draw);return;}
       const t=clock.tick(now);
-      const view=dragView.sample(now),viewChanged=view.yaw!==lastViewYaw||view.pitch!==lastViewPitch;
+      const sampled=dragView.sample(now);
+      const view={yaw:sampled.yaw+urlYaw,pitch:sampled.pitch+urlPitch,dragging:sampled.dragging,returning:sampled.returning};
+      const viewChanged=view.yaw!==lastViewYaw||view.pitch!==lastViewPitch;
       if(!dirty&&(now-lastRender<15||(t===lastTime&&!viewChanged))){requestAnimationFrame(draw);return;}
       lastTime=t;lastRender=now;lastViewYaw=view.yaw;lastViewPitch=view.pitch;dirty=false;
       const s=sampleTimeline(t);printer.setState(s);
@@ -900,7 +1656,7 @@ function start(){
       frameCamera(camera,s.camera,scale,width/height,view);scene.updateMatrixWorld(true);
       ui.update(s,clock.playing);canvas.style.opacity=String(s.sceneOpacity);
       renderer.render(scene,camera);frames++;if(frames===1)ui.loaded();
-      window.__ZT411=Object.freeze({time:t,playing:clock.playing,frames,step:s.step+1,headOpen:s.head,handleOpen:s.lever,rollSeat:s.rollSeat,pausePress:s.pausePress,screenStatus:printer.panel.getStatus(),duration:DURATION,holding:s.holding,view,viewport:{width,height},version:'mobile-10'});
+      window.__ZT411=Object.freeze({time:t,playing:clock.playing,frames,step:s.step+1,headOpen:s.head,handleOpen:s.lever,rollSeat:s.rollSeat,pausePress:s.pausePress,screenStatus:printer.panel.getStatus(),duration:DURATION,holding:s.holding,view,viewport:{width,height},version:'zt411-detailed-1'});
       requestAnimationFrame(draw);
     }catch(error){failed=true;console.error(error);ui.error('3D animation stopped. '+error.message+' Reload this page to restart.');}
   }
