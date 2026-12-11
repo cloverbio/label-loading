@@ -53,35 +53,19 @@ return {LABEL_PITCH,AUTO_FEED_STEP1,AUTO_FEED_STEP2,AUTO_FEED_DISTANCE};
 const {AnimationClock,sampleTimeline,DURATION,STEPS,ramp}=(()=>{
 
 // One deterministic clock drives mechanics, camera and display.
-const REFERENCE_END=79,OTHER_TIME_SCALE=.75;
-const PRESERVED_FEED_WINDOWS=[[32,49],[75.22,77.35]];
+// Natural real-time rates preserved across all motions (0.6325 s/ref normally, 0.8433 s/ref during label feed windows).
+const REFERENCE_END=64.3,OTHER_TIME_SCALE=.75,PLAYBACK_SCALE=.843322;
+const PRESERVED_FEED_WINDOWS=[[26.0,43.0],[60.52,62.65]];
 function scheduleTime(referenceTime){
   let time=referenceTime*OTHER_TIME_SCALE;
   for(const [start,end]of PRESERVED_FEED_WINDOWS)time+=Math.max(0,Math.min(referenceTime,end)-start)*(1-OTHER_TIME_SCALE);
   return time;
 }
-const PREVIOUS_MOTION_DURATION=54;
-const PLAYBACK_SCALE=PREVIOUS_MOTION_DURATION/scheduleTime(REFERENCE_END);
-const originalTime=reference=>scheduleTime(Math.max(0,Math.min(REFERENCE_END,reference)))*PLAYBACK_SCALE;
-const REVIEW_START=originalTime(49),PREVIOUS_REVIEW_END=originalTime(61.5);
-const PREVIOUS_REVIEW_DURATION=PREVIOUS_REVIEW_END-REVIEW_START;
-const PATH_REVIEW_DURATION=4;
-const TIME_REMOVED=PREVIOUS_REVIEW_DURATION-PATH_REVIEW_DURATION;
-const MOTION_DURATION=PREVIOUS_MOTION_DURATION-TIME_REMOVED,FINAL_HOLD=1,DURATION=MOTION_DURATION+FINAL_HOLD;
-function compressTime(time){
-  if(time<=REVIEW_START)return time;
-  if(time<PREVIOUS_REVIEW_END)return REVIEW_START+(time-REVIEW_START)*PATH_REVIEW_DURATION/PREVIOUS_REVIEW_DURATION;
-  return time-TIME_REMOVED;
-}
-function expandTime(time){
-  if(time<=REVIEW_START)return time;
-  if(time<REVIEW_START+PATH_REVIEW_DURATION)return REVIEW_START+(time-REVIEW_START)*PREVIOUS_REVIEW_DURATION/PATH_REVIEW_DURATION;
-  return time+TIME_REMOVED;
-}
-function toPlaybackTime(referenceTime){return compressTime(originalTime(referenceTime));}
+const MOTION_DURATION=scheduleTime(REFERENCE_END)*PLAYBACK_SCALE,FINAL_HOLD=1,DURATION=MOTION_DURATION+FINAL_HOLD;
+function toPlaybackTime(referenceTime){return scheduleTime(Math.max(0,Math.min(REFERENCE_END,referenceTime)))*PLAYBACK_SCALE;}
 function toReferenceTime(time){
   if(time>=MOTION_DURATION)return REFERENCE_END;
-  time=expandTime(Math.max(0,time))/PLAYBACK_SCALE;
+  time=Math.max(0,time)/PLAYBACK_SCALE;
   let previous=0;
   const stable=value=>Math.round(value*1e10)/1e10;
   for(const [start,end]of PRESERVED_FEED_WINDOWS){
@@ -92,7 +76,7 @@ function toReferenceTime(time){
   }
   return stable(previous+(time-scheduleTime(previous))/OTHER_TIME_SCALE);
 }
-const STEPS=[{start:0,end:18},{start:18,end:30},{start:30,end:61},{start:61,end:70},{start:70,end:79}].map((s,i)=>({start:toPlaybackTime(s.start),end:i===4?DURATION:toPlaybackTime(s.end)}));
+const STEPS=[{start:0,end:16.5},{start:16.5,end:26.0},{start:26.0,end:46.5},{start:46.5,end:54.5},{start:54.5,end:64.3}].map((s,i)=>({start:toPlaybackTime(s.start),end:i===4?DURATION:toPlaybackTime(s.end)}));
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=clamp(t);return t*t*t*(t*(t*6-15)+10);};
@@ -103,33 +87,37 @@ const SHOTS=[
   {t:0,p:[-8.8,5,8],b:[-3.2,-.15,-1.9,2.75,4,1.7]},
   {t:6.5,p:[-8,7.5,9],b:[-3.2,-.15,-4.2,2.75,8.1,1.7]},
   {t:11,p:[-4.8,4.4,8],b:[-2.65,1.35,-.85,-.55,3.22,1.25]},
-  {t:17,p:[-4.6,4.1,8.4],b:[-2.65,1.35,-.85,-.55,3.22,1.25]},
-  {t:20,p:[-4,4.8,10],b:[-2.65,.7,-1.15,2.6,3.8,4.0]},
-  {t:28,p:[-3.5,4.6,10],b:[-2.65,.7,-1.15,2.6,3.8,1.4]},
-  {t:34,p:[-2.6,4.5,10.5],b:[-3.75,1.1,-.9,2.5,3.72,1.3]},
-  {t:46,p:[-3.2,4.9,10],b:[-3.75,1.1,-.9,2.5,3.72,1.3]},
-  {t:57,p:[-4.2,4.7,8.8],b:[-3.85,.9,-.85,.1,3.22,1.25]},
-  {t:64,p:[-4.8,4.1,8],b:[-2.65,1.35,-.85,-.55,3.22,1.25]},
-  {t:70,p:[-8,7.5,9],b:[-3.2,-.15,-4.2,2.75,8.1,1.7]},
-  {t:74.6,p:[-9,4.3,2.6],b:[-3.04,1.17,-1.82,-2.45,3.70,-.68]},
-  {t:75.9,p:[-9,4.3,2.6],b:[-3.04,1.17,-1.82,-2.45,3.70,-.68]},
-  {t:78,p:[-9,4.5,7],b:[-4.65,-.15,-1.9,2.75,4,1.7]},
-  {t:79,p:[-8.8,5,8],b:[-3.2,-.15,-1.9,2.75,4,1.7]},
-  {t:80,p:[-8.8,5,8],b:[-3.2,-.15,-1.9,2.75,4,1.7]}
+  // Halved pause after printhead fully opens (14.0 -> 15.5, ~0.95s instead of ~1.90s)
+  {t:15.5,p:[-4.6,4.1,8.4],b:[-2.65,1.35,-.85,-.55,3.22,1.25]},
+  {t:18.5,p:[-4,4.8,10],b:[-2.65,.7,-1.15,2.6,3.8,4.0]},
+  // Roll seated at 25.5; camera pan (26.0 -> 32.0) and label threading (26.0 -> 43.0) begin simultaneously!
+  {t:26.0,p:[-3.5,4.6,10],b:[-2.65,.7,-1.15,2.6,3.8,1.4]},
+  {t:32.0,p:[-2.6,4.5,10.5],b:[-3.75,1.1,-.9,2.5,3.72,1.3]},
+  {t:43.0,p:[-3.2,4.9,10],b:[-3.75,1.1,-.9,2.5,3.72,1.3]},
+  // Single merged smooth camera pan (43.0 -> 46.5) straight from threading end into printhead-closing close-up
+  {t:46.5,p:[-4.8,4.1,8],b:[-2.65,1.35,-.85,-.55,3.22,1.25]},
+  {t:52.5,p:[-4.8,4.1,8],b:[-2.65,1.35,-.85,-.55,3.22,1.25]},
+  {t:55.5,p:[-8,7.5,9],b:[-3.2,-.15,-4.2,2.75,8.1,1.7]},
+  // Cover finishes closing at 59.5 -> hold 0.50s pause (59.5 -> 60.3) -> press PAUSE button (60.3 -> 60.9)
+  {t:59.5,p:[-9,4.3,2.6],b:[-3.04,1.17,-1.82,-2.45,3.70,-.68]},
+  {t:61.2,p:[-9,4.3,2.6],b:[-3.04,1.17,-1.82,-2.45,3.70,-.68]},
+  {t:63.3,p:[-9,4.5,7],b:[-4.65,-.15,-1.9,2.75,4,1.7]},
+  {t:64.3,p:[-8.8,5,8],b:[-3.2,-.15,-1.9,2.75,4,1.7]},
+  {t:65.3,p:[-8.8,5,8],b:[-3.2,-.15,-1.9,2.75,4,1.7]}
 ];
 function referenceCameraAt(t){let i=0;while(i<SHOTS.length-2&&t>SHOTS[i+1].t)i++;const a=SHOTS[i],b=SHOTS[i+1],p=ramp(t,a.t,b.t);const blend=key=>a[key].map((v,j)=>lerp(v,b[key][j],p));return {position:blend('p'),bounds:blend('b')};}
 function sampleTimeline(t){
   const playbackTime=clamp(t,0,DURATION);
   t=toReferenceTime(playbackTime);
-  const lever=ramp(t,9.5,13.3)*(1-ramp(t,63.0,68.5));
-  const head=ramp(t,10.6,14.0)*(1-ramp(t,61.5,67.0));
-  const paper=ramp(t,32,49);
-  const pausePress=ramp(t,75,75.16)*(1-ramp(t,75.42,75.60));
-  const feed=AUTO_FEED_STEP1*ramp(t,75.68,76.35)+AUTO_FEED_STEP2*ramp(t,76.48,77.35);
-  return {t:playbackTime,referenceTime:t,holding:playbackTime>=MOTION_DURATION,step:stepAt(playbackTime),cover:ramp(t,1.3,7.2)*(1-ramp(t,70.5,75)),head,lever,
-    newIn:ramp(t,20,24.5),rollSeat:ramp(t,25,27),newVisible:t>=18,paper,feed,pausePress,guide:.420,
-    status:head>.2?'HEAD OPEN':feed>=AUTO_FEED_DISTANCE-1e-10?'READY':t>=75.16?'FEEDING':'PAUSED',pauseCue:t>=74.5&&t<=76.4,
-    ready:ramp(t,77.35,78),stage:paper<.07?'roll':paper<.28?'baffle':paper<.45?'blocks':paper<.82?'head':'output',
+  const lever=ramp(t,9.5,13.3)*(1-ramp(t,46.5,52.0));
+  const head=ramp(t,10.6,14.0)*(1-ramp(t,46.5,50.8));
+  const paper=ramp(t,26.0,43.0);
+  const pausePress=ramp(t,60.30,60.46)*(1-ramp(t,60.72,60.90));
+  const feed=AUTO_FEED_STEP1*ramp(t,60.98,61.65)+AUTO_FEED_STEP2*ramp(t,61.78,62.65);
+  return {t:playbackTime,referenceTime:t,holding:playbackTime>=MOTION_DURATION,step:stepAt(playbackTime),cover:ramp(t,1.3,7.2)*(1-ramp(t,55.0,59.5)),head,lever,
+    newIn:ramp(t,18.5,23.0),rollSeat:ramp(t,23.5,25.5),newVisible:t>=16.5,paper,feed,pausePress,guide:.420,
+    status:head>.2?'HEAD OPEN':feed>=AUTO_FEED_DISTANCE-1e-10?'READY':t>=60.46?'FEEDING':'PAUSED',pauseCue:t>=59.3&&t<=61.7,
+    ready:ramp(t,62.65,63.3),stage:paper<.07?'roll':paper<.28?'baffle':paper<.45?'blocks':paper<.82?'head':'output',
     sceneOpacity:.04+.96*ramp(t,0,.8),camera:referenceCameraAt(t)};
 }
 class AnimationClock{
@@ -520,20 +508,30 @@ const INNER_WALL_FACE=-.636;
 const ROLL_Z=-.595+ROLL_HALF_END;
 const LIMITER_Z=ROLL_Z+ROLL_HALF_END+LIMITER_RADIUS;
 const HANGER_START_Z=INNER_WALL_FACE-.10,HANGER_END_Z=1.045;
+const BAFFLE_X=-.36,BAFFLE_Y=1.71,BAFFLE_RADIUS=.25,GUIDE_TILT=.23;
+const BAFFLE_EXIT_A=-Math.PI/2-GUIDE_TILT;
+const BAFFLE_EXIT_X=BAFFLE_X+BAFFLE_RADIUS*Math.cos(BAFFLE_EXIT_A);
+const BAFFLE_EXIT_Y=BAFFLE_Y+BAFFLE_RADIUS*Math.sin(BAFFLE_EXIT_A);
+const GUIDE_X=-1.06,GUIDE_HALF=.16;
+const GUIDE_Y=BAFFLE_EXIT_Y+(BAFFLE_EXIT_X-GUIDE_X)*Math.tan(GUIDE_TILT);
+const RUN_START_X=GUIDE_X-GUIDE_HALF*Math.cos(GUIDE_TILT);
+const RUN_START_Y=GUIDE_Y+GUIDE_HALF*Math.sin(GUIDE_TILT);
 const MECHANICS = Object.freeze({
   rollX:1.23,rollY:HANGER_Y-ROLL_SEAT_DROP,rollZ:ROLL_Z,rollHalfEnd:ROLL_HALF_END,bayCenterZ:BAY_CENTER_Z,
   hangerY:HANGER_Y,hangerHalf:HANGER_HALF,hangerZ:(HANGER_START_Z+HANGER_END_Z)/2,hangerLength:HANGER_END_Z-HANGER_START_Z,
   coreRadius:CORE_RADIUS,rollSeatDrop:ROLL_SEAT_DROP,newRadius:1.18*.75,mediaWidth:MEDIA_WIDTH,
   innerWallFace:INNER_WALL_FACE,limiterZ:LIMITER_Z,limiterRadius:LIMITER_RADIUS,
-  baffleX:-.24,baffleY:1.82,baffleRadius:.33,baffleFlatX:-.60,
-  guideX:-.83,guideY:1.49,guideHalfLength:.15,
+  baffleX:BAFFLE_X,baffleY:BAFFLE_Y,baffleRadius:BAFFLE_RADIUS,baffleExitX:BAFFLE_EXIT_X,baffleExitY:BAFFLE_EXIT_Y,
+  guideX:GUIDE_X,guideY:GUIDE_Y,guideHalfLength:GUIDE_HALF,guideTilt:GUIDE_TILT,
+  runStartX:RUN_START_X,runStartY:RUN_START_Y,
   mediaY:1.75,frontX:-2.95,platenX:-2.366,platenRadius:.145,
   headPivotX:-.93,headPivotY:1.98,leverX:-2.38,leverY:2.86
 });
 function mediaHeightAt(x){
-  const start=MECHANICS.guideX-MECHANICS.guideHalfLength;
-  const u=THREE.MathUtils.clamp((start-x)/(start-MECHANICS.platenX),0,1);
-  return THREE.MathUtils.lerp(MECHANICS.guideY,MECHANICS.mediaY,u*u*(3-2*u));
+  const start=MECHANICS.runStartX,L=start-MECHANICS.platenX;
+  const u=THREE.MathUtils.clamp((start-x)/L,0,1),u2=u*u,u3=u2*u;
+  const m0=L*Math.tan(MECHANICS.guideTilt);
+  return (2*u3-3*u2+1)*MECHANICS.runStartY+(u3-2*u2+u)*m0+(-2*u3+3*u2)*MECHANICS.mediaY;
 }
 
 // Authentic Zebra ZT411 industrial metal & ABS palette
@@ -871,11 +869,11 @@ function createPrinter(){
   // Clean flat stamped sheet-metal top door leaf (starts cleanly at world z=-1.07 beside hinge seam, zero overlap with fixed left roof)
   box(cover,5.24,.11,2.54,.06,-.075,1.28,palette.shell,.028);
 
-  // Three heavy-duty surface-mounted top spine hinge knuckles + stainless pivot rod on exact hinge axis
-  const spineRod=cylinder(fixed,.044,5.14,.06,3.835,-1.08,palette.silver,20);
+  // Three slim shell-colored top spine hinge knuckles + slim stainless pivot rod on exact hinge axis
+  const spineRod=cylinder(fixed,.026,5.14,.06,3.835,-1.08,palette.silver,18);
   spineRod.rotation.set(0,0,Math.PI/2);
   for(const hx of [-1.85,0,1.85]){
-    const hk=cylinder(fixed,.072,.56,hx,3.835,-1.08,palette.dark,20);
+    const hk=cylinder(fixed,.045,.56,hx,3.835,-1.08,palette.shell,20);
     hk.rotation.set(0,0,Math.PI/2);
   }
 
@@ -993,6 +991,26 @@ function createPrinter(){
       bolt.castShadow=false;sock.castShadow=false;
     }
   }
+  // Authentic ZT411 flush bulkhead details (from official CAD & photos: 2x5 lower vent grid + divider clip, black cover plate, angled head-open sensor, upper-right switch, mid pill stop)
+  for(const vx of [-1.96,-1.78,-1.60,-1.24,-1.06]){
+    for(const vy of [.84,1.03]){
+      box(fixed,.125,.125,.005,vx,vy,wz+.002,palette.dark,.016);
+    }
+  }
+  box(fixed,.05,.24,.014,-1.42,.935,wz+.008,palette.silver,.006);
+  box(fixed,.50,.54,.010,-.36,1.06,wz+.005,palette.dark,.016);
+  // Angled matte-black optical sensor block between toggle bar & yellow take-up spindle (visible in both CAD & photo!)
+  {
+    const midSen=new THREE.Group();midSen.position.set(-1.86,2.46,wz+.024);midSen.rotation.z=-.34;fixed.add(midSen);
+    box(midSen,.28,.16,.042,0,0,0,palette.dark,.014);
+    for(const sx of [-.08,.08]){
+      const s=cylinder(midSen,.020,.008,sx,.02,.024,palette.housingDark,10);s.castShadow=false;
+    }
+  }
+  const topSensor=box(fixed,.15,.10,.045,.56,3.28,wz+.022,palette.dark,.012);
+  topSensor.rotation.z=-.48;
+  // Horizontal dark rounded printhead-rear stop/guide bumper pill mounted on bulkhead above tilted sensor
+  box(fixed,.30,.12,.06,-.74,2.22,wz+.032,palette.dark,.045);
 
   // Illuminated Interior LED Light Strip along top underside of media bay (emissive glow without costly per-pixel PointLight!)
   box(fixed,3.40,.06,.12,-.10,3.52,wz+.10,palette.dark,.01);
@@ -1068,9 +1086,9 @@ function createPrinter(){
   // ============================================================================
   // 5. BARE RIBBON SUPPLY & THICK RIBBON TAKE-UP SPINDLES (Photo-referenced ZT411)
   // ============================================================================
-  // (a) Right Slim Ribbon Supply Spindle (black stepped core shaft with silver bulkhead collar & center tip)
+  // (a) Right Slim Ribbon Supply Spindle (black stepped core shaft with silver bulkhead collar & center tip, CAD-aligned)
   {
-    const sx=-.06,sy=3.06,sg=new THREE.Group();sg.name='Bare ribbon supply spindle';fixed.add(sg);
+    const sx=-.02,sy=2.96,sg=new THREE.Group();sg.name='Bare ribbon supply spindle';fixed.add(sg);
     cylinder(sg,.245,.022,sx,sy,wz+.011,palette.housingDark,32);
     cylinder(sg,.225,.028,sx,sy,wz+.022,palette.silver,32);
     const len=1.18,r=.118;
@@ -1087,9 +1105,9 @@ function createPrinter(){
     cylinder(sg,.042,.014,sx,sy,wz+.036+len+.056,palette.housingDark,20);
   }
 
-  // (b) Left Thick Ribbon Take-Up Spindle (large ~2.4x diameter black segmented drum + chunky yellow 3-slot release knob!)
+  // (b) Left Thick Ribbon Take-Up Spindle (large ~2.4x diameter black segmented drum + chunky yellow 3-slot release knob, CAD-aligned!)
   {
-    const tx=-1.26,ty=3.04,tg=new THREE.Group();tg.name='Thick yellow ribbon take-up spindle';fixed.add(tg);
+    const tx=-1.22,ty=2.94,tg=new THREE.Group();tg.name='Thick yellow ribbon take-up spindle';fixed.add(tg);
     // Large recessed silver mounting collar on inner bulkhead
     cylinder(tg,.355,.024,tx,ty,wz+.012,palette.housingDark,40);
     cylinder(tg,.330,.032,tx,ty,wz+.024,palette.silver,40);
@@ -1147,92 +1165,117 @@ function createPrinter(){
   }
 
   // ============================================================================
-  // 6. ANCHORED STAINLESS CURVED MEDIA DANCER / BAFFLE ASSEMBLY
+  // 6. FULL-WIDTH DANCER ROLLER SHAFT & CURVED STAINLESS MEDIA BAFFLE SCOOP
   // ============================================================================
   const baffle=new THREE.Group();baffle.name='Curved stainless media dancer & baffle';root.add(baffle);
   const tangentNormal=Math.atan2(MECHANICS.baffleY-MECHANICS.rollY,MECHANICS.baffleX-MECHANICS.rollX)-Math.acos((MECHANICS.newRadius+MECHANICS.baffleRadius)/Math.hypot(MECHANICS.baffleX-MECHANICS.rollX,MECHANICS.baffleY-MECHANICS.rollY));
   const arcStart=Math.atan2(-Math.sin(tangentNormal),-Math.cos(tangentNormal));
+  const arcEnd=-Math.PI/2-MECHANICS.guideTilt;
+  // Sleek thin J-curved stainless-steel dancer scoop riding cleanly above the sloped label path (0.022 clearance -> zero grazing!)
   const section=new THREE.Shape();
-  for(let i=0;i<=36;i++){
-    const a=THREE.MathUtils.lerp(arcStart,-Math.PI/2,i/36);
-    const x=MECHANICS.baffleX+(MECHANICS.baffleRadius-.032)*Math.cos(a),y=MECHANICS.baffleY+(MECHANICS.baffleRadius-.032)*Math.sin(a);
+  for(let i=0;i<=32;i++){
+    const a=THREE.MathUtils.lerp(arcStart,arcEnd,i/32);
+    const x=MECHANICS.baffleX+(MECHANICS.baffleRadius-.036)*Math.cos(a),y=MECHANICS.baffleY+(MECHANICS.baffleRadius-.036)*Math.sin(a);
     if(i===0)section.moveTo(x,y);else section.lineTo(x,y);
   }
-  for(let i=36;i>=0;i--){
-    const a=THREE.MathUtils.lerp(arcStart,-Math.PI/2,i/36);
-    section.lineTo(MECHANICS.baffleX+(MECHANICS.baffleRadius-.015)*Math.cos(a),MECHANICS.baffleY+(MECHANICS.baffleRadius-.015)*Math.sin(a));
+  // Short tangent extension toward dancer roller pivot (stays strictly above label web)
+  const tipLen=.16,txDir=-Math.cos(MECHANICS.guideTilt),tyDir=Math.sin(MECHANICS.guideTilt);
+  const ex0=MECHANICS.baffleX+(MECHANICS.baffleRadius-.036)*Math.cos(arcEnd),ey0=MECHANICS.baffleY+(MECHANICS.baffleRadius-.036)*Math.sin(arcEnd);
+  section.lineTo(ex0+txDir*tipLen,ey0+tyDir*tipLen);
+  const ex1=MECHANICS.baffleX+(MECHANICS.baffleRadius-.022)*Math.cos(arcEnd),ey1=MECHANICS.baffleY+(MECHANICS.baffleRadius-.022)*Math.sin(arcEnd);
+  section.lineTo(ex1+txDir*tipLen,ey1+tyDir*tipLen);
+  for(let i=32;i>=0;i--){
+    const a=THREE.MathUtils.lerp(arcStart,arcEnd,i/32);
+    section.lineTo(MECHANICS.baffleX+(MECHANICS.baffleRadius-.022)*Math.cos(a),MECHANICS.baffleY+(MECHANICS.baffleRadius-.022)*Math.sin(a));
   }
   section.closePath();
-  const baffleMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(section,{depth:1.64,bevelEnabled:false,curveSegments:24}),material(0xd2d7d9,.26,.72));
-  baffleMesh.position.z=MECHANICS.bayCenterZ-.82;baffleMesh.castShadow=true;baffleMesh.receiveShadow=true;baffle.add(baffleMesh);
-  const flatLength=MECHANICS.baffleX-MECHANICS.baffleFlatX;
-  const baffleFlat=box(baffle,flatLength,.018,1.64,(MECHANICS.baffleX+MECHANICS.baffleFlatX)/2,MECHANICS.guideY+.024,MECHANICS.bayCenterZ,material(0xcad0d2,.28,.68),.004);
-  baffleFlat.name='Flat foot of curved stainless baffle';
+  const baffleMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(section,{depth:1.54,bevelEnabled:false,curveSegments:20}),material(0xd2d7d9,.26,.72));
+  baffleMesh.position.z=wz+.020;baffleMesh.castShadow=true;baffleMesh.receiveShadow=true;baffle.add(baffleMesh);
 
-  // Solid mechanical dancer pivot mount & torsion spring anchoring baffle to inner bulkhead
-  const dancerMount=new THREE.Group();dancerMount.name='Dancer pivot bracket';fixed.add(dancerMount);
-  cylinder(dancerMount,.16,.08,MECHANICS.baffleX,MECHANICS.baffleY,wz+.04,palette.dark,24);
-  cylinder(dancerMount,.075,.20,MECHANICS.baffleX,MECHANICS.baffleY,wz+.10,palette.silver,20);
-  // Torsion spring coils on dancer hub
-  for(let i=0;i<4;i++){
-    const coil=new THREE.Mesh(new THREE.TorusGeometry(.11,.014,8,20),housingMat(palette.silver));
-    coil.position.set(MECHANICS.baffleX,MECHANICS.baffleY,wz+.085+i*.028);dancerMount.add(coil);
+  // Authentic full-width horizontal stainless dancer roller / pivot shaft anchoring the curved baffle (photo & CAD exact!)
+  const dancerX=-.65,dancerY=1.67;
+  const dancerMount=new THREE.Group();dancerMount.name='Horizontal dancer roller & baffle pivot shaft';fixed.add(dancerMount);
+  // Inner bulkhead mounting collar (strictly behind paper inner edge -0.580)
+  cylinder(dancerMount,.12,.024,dancerX,dancerY,wz+.012,palette.housingDark,24);
+  // Full-width brushed stainless horizontal dancer roller shaft spanning cleanly across the media bay above the web
+  const dancerLen=1.58;
+  cylinder(dancerMount,.066,dancerLen,dancerX,dancerY,wz+.024+dancerLen/2,palette.silver,28);
+  // Outer machined steel bearing cap & dark torsion spring collar at front end of dancer roller (matches CAD & photo!)
+  cylinder(dancerMount,.086,.042,dancerX,dancerY,wz+.024+dancerLen-.01,palette.silver,26);
+  cylinder(dancerMount,.052,.018,dancerX,dancerY,wz+.024+dancerLen+.016,palette.housingDark,20);
+  // Upper stainless torsion-spring stop pin & spring wire leg resting against pin & baffle (from official CAD illustration)
+  const pinX=dancerX+.09,pinY=dancerY+.165;
+  cylinder(dancerMount,.024,.12,pinX,pinY,wz+1.52,palette.silver,14);
+  cylinder(dancerMount,.014,.02,pinX,pinY,wz+1.585,palette.dark,10);
+  const springLeg1=box(dancerMount,.014,.18,.014,dancerX+.045,dancerY+.085,wz+1.555,palette.housingDark,.002);
+  springLeg1.rotation.z=-.52;
+  const springLeg2=box(dancerMount,.18,.014,.014,dancerX+.11,dancerY-.015,wz+1.555,palette.housingDark,.002);
+  springLeg2.rotation.z=.46;
+  // Inner & outer stamped steel pivot arms physically bolting the curved baffle onto the horizontal dancer roller shaft
+  for(const az of [wz+.034,wz+1.545]){
+    const arm=box(dancerMount,.07,.16,.024,dancerX+.04,dancerY-.065,az,palette.silver,.006);
+    arm.rotation.z=.42;
   }
-  // Curved support arm connecting pivot hub to inner edge of baffle plate
-  box(dancerMount,.12,.34,.08,MECHANICS.baffleX,MECHANICS.baffleY-.16,MECHANICS.bayCenterZ-.78,palette.housingDark,.015);
-  // Rolled stainless outer edge flange on baffle
-  box(baffle,.16,.042,.04,MECHANICS.baffleFlatX+.08,MECHANICS.guideY+.038,MECHANICS.bayCenterZ+.81,palette.silver,.008);
 
   // ============================================================================
-  // 7. TRANSMISSIVE MEDIA SENSOR ASSEMBLY & CURVED STAINLESS MEDIA BED
+  // 7. TILTED TRANSMISSIVE MEDIA SENSOR, INTEGRATED GUIDE & SLEEK MEDIA BED
   // ============================================================================
-  const guideBlocks=new THREE.Group();guideBlocks.name='Transmissive & reflective media sensor assembly';root.add(guideBlocks);
-  // Upper sensor jaw (anchored all the way to inner bulkhead)
-  const upperGuide=box(guideBlocks,.34,.17,1.66,MECHANICS.guideX,MECHANICS.guideY+.185,.14,palette.housingDark,.022);
-  upperGuide.name='Upper media sensor housing';
-  // Stainless steel top stiffener cap on upper sensor jaw
-  box(guideBlocks,.31,.03,1.58,MECHANICS.guideX,MECHANICS.guideY+.28,.14,palette.silver,.006);
-  // Lower sensor jaw (anchored solidly to inner wall)
-  const lowerGuide=box(guideBlocks,.34,.22,1.66,MECHANICS.guideX,MECHANICS.guideY-.18,.14,palette.dark,.022);
-  lowerGuide.name='Lower media sensor housing';
-  // Flush bulkhead mounting block linking upper & lower sensor jaws strictly behind paper inner edge (-0.580)!
-  box(fixed,.44,.62,.042,MECHANICS.guideX,MECHANICS.guideY,wz+.018,palette.dark,.012);
-  // Zebra Gold movable transmissive sensor slider tab + glowing red-amber optical sensor eye (centered over 2/3 label web)
-  const sensorSlider=box(guideBlocks,.14,.09,.18,MECHANICS.guideX+.04,MECHANICS.guideY+.175,-.10,palette.gold,.016);
-  sensorSlider.name='Gold adjustable media sensor slider';
+  // Entire media sensor & outer guide carriage is tilted (-13.2 deg) to match the official Zebra ZT411 CAD inclined feed slot!
+  const guideBlocks=new THREE.Group();
+  guideBlocks.position.set(MECHANICS.guideX,MECHANICS.guideY,0);
+  guideBlocks.rotation.z=-MECHANICS.guideTilt;
+  guideBlocks.name='Tilted transmissive & reflective media sensor assembly';
+  root.add(guideBlocks);
+  // Upper tilted sensor housing (strictly ends at z = 0.922 before outer end cheek -> zero coplanar faces!)
+  const upperGuide=box(guideBlocks,.30,.10,1.542,0,.115,.151,palette.housingDark,.018);
+  upperGuide.name='Upper tilted media sensor housing';
+  box(guideBlocks,.26,.065,1.530,0,.198,.156,palette.silver,.012);
+  // Outer brushed-steel end cheek & prominent Torx pivot screw on tilted upper sensor arm (z: 0.924 -> 0.956)
+  box(guideBlocks,.28,.18,.032,0,.155,.94,palette.silver,.008);
+  cylinder(guideBlocks,.038,.012,0,.19,.962,palette.silver,16);
+  cylinder(guideBlocks,.018,.014,0,.19,.966,palette.dark,6);
+  // Red-amber optical sensor eye centered over 2/3-width label web (y_local = +0.062 -> cleanly above paper at 0)
   const sensorBeam=new THREE.Mesh(
-    new THREE.CylinderGeometry(.024,.024,.03,14),
+    new THREE.CylinderGeometry(.022,.022,.024,14),
     new THREE.MeshStandardMaterial({color:0xff4433,emissive:0xff2a1a,emissiveIntensity:1.1,roughness:.2})
   );
-  sensorBeam.position.set(MECHANICS.guideX,MECHANICS.guideY-.065,-.10);guideBlocks.add(sensorBeam);
+  sensorBeam.position.set(0,.062,-.10);guideBlocks.add(sensorBeam);
 
-  // Curved brushed-stainless media bed following exact mediaHeightAt(x) profile (with crisp clearance below label web)
+  // Lower tilted sensor housing & brushed-stainless angled support carriage directly below paper slot (y_local < -0.05)
+  const lowerGuide=box(guideBlocks,.30,.12,1.56,0,-.11,.16,palette.dark,.018);
+  lowerGuide.name='Lower tilted media sensor housing';
+  box(guideBlocks,.24,.22,1.50,.01,-.28,.16,palette.silver,.014);
+  // Second signature Zebra-Yellow angled release tab beneath lower tilted silver sensor block (from CAD illustration!)
+  box(guideBlocks,.19,.095,.14,.02,-.415,.46,palette.gold,.016);
+  // Small L-shaped brushed-steel connecting strap cleanly flush on outer cheek front face (no overlap with upperGuide!)
+  box(guideBlocks,.20,.055,.028,-.24,.095,.94,palette.silver,.008);
+  // Flush bulkhead anchor block linking tilted upper & lower sensor jaws strictly behind paper inner edge (-0.580!)
+  box(guideBlocks,.36,.52,.038,0,-.03,wz+.018,palette.dark,.012);
+  // Chrome guide slide rail running across Z directly beneath the tilted sensor
+  const slideRail=cylinder(guideBlocks,.030,1.54,-.10,-.16,.15,palette.silver,18);
+  slideRail.name='Tilted media guide chrome slide rail';
+
+  // Integrated Outer Adjustable Media Guide (strictly below upperGuide y=+0.065 -> zero coplanar overlap or flicker!)
+  const guide=new THREE.Group();guide.position.set(0,0,.420);guideBlocks.add(guide);
+  // Upper dark outer edge fence cleanly inside media slot (y: -0.042 -> +0.054, strictly clear of upperGuide & lowerGuide)
+  const guideFence=box(guide,.24,.096,.046,-.04,.006,0,palette.dark,.012);guideFence.name='Outer adjustable media guide fence';
+  // Tilted matte-black vertical guide lever arm cleanly forward of lowerGuide (-0.15) with zero coplanar overlap
+  box(guide,.095,.40,.054,-.205,-.155,.012,palette.dark,.014);
+  // Signature bright Zebra-Yellow molded ergonomic release tip at lower end of tilted guide lever
+  box(guide,.105,.105,.062,-.205,-.395,.016,palette.gold,.014);
+
+  // Sleek Curved Brushed-Stainless Media Bed following exact C1 Hermite mediaHeightAt(x) from tilted sensor exit to platen
   const bedSection=new THREE.Shape(),bedProfile=[];
-  for(let i=0;i<=64;i++){
-    const x=THREE.MathUtils.lerp(MECHANICS.guideX,MECHANICS.platenX+.23,i/64),y=mediaHeightAt(x)-.042;
+  for(let i=0;i<=48;i++){
+    const x=THREE.MathUtils.lerp(MECHANICS.runStartX,MECHANICS.platenX+.20,i/48),y=mediaHeightAt(x)-.038;
     bedProfile.push({x,y});if(i===0)bedSection.moveTo(x,y);else bedSection.lineTo(x,y);
   }
-  for(let i=bedProfile.length-1;i>=0;i--)bedSection.lineTo(bedProfile[i].x,bedProfile[i].y-.048);
+  for(let i=bedProfile.length-1;i>=0;i--)bedSection.lineTo(bedProfile[i].x,bedProfile[i].y-.042);
   bedSection.closePath();
-  const bed=new THREE.Mesh(new THREE.ExtrudeGeometry(bedSection,{depth:1.68,bevelEnabled:false}),housingMat(palette.silver));
-  bed.position.z=MECHANICS.bayCenterZ-.84;bed.castShadow=true;bed.receiveShadow=true;bed.name='Curved stainless media bed';fixed.add(bed);
-  // Dark structural subframe cradle supporting the media bed from below
-  box(fixed,1.25,.24,1.52,-1.56,1.36,.08,palette.housingDark,.02);
-  // Chrome horizontal guide slide rail under outer media guide
-  const slideRail=cylinder(fixed,.034,1.62,-1.08,MECHANICS.guideY-.12,.10,palette.silver,18);
-  slideRail.name='Media guide chrome slide rail';
-
-  // Outer Adjustable Media Guide (positioned cleanly outside 2/3-width paper outer edge +0.380)
-  const guide=new THREE.Group();guide.position.set(-1.08,MECHANICS.guideY+.025,.420);root.add(guide);
-  const guideFence=box(guide,.30,.17,.06,0,.055,0,palette.dark,.016);guideFence.name='Outer adjustable media guide fence';
-  // Tapered lead-in chamfer lip flush with outer guide fence (clears paper edge cleanly)
-  box(guide,.10,.11,.04,.16,.035,0,palette.dark,.012);
-  // Sliding carriage base riding on the chrome rail
-  box(guide,.32,.06,.22,0,-.095,.07,palette.goldDark,.015);
-  // Signature Zebra Gold ergonomic thumb-grip tab
-  box(guide,.17,.12,.055,0,.035,.065,palette.gold,.018);
-  // Tiny grip ribs on gold tab
-  for(const rx of [-.04,0,.04])box(guide,.014,.07,.014,rx,.035,.094,palette.goldDark,.003);
+  const bed=new THREE.Mesh(new THREE.ExtrudeGeometry(bedSection,{depth:1.58,bevelEnabled:false}),housingMat(palette.silver));
+  bed.position.z=wz+.022;bed.castShadow=true;bed.receiveShadow=true;bed.name='Curved stainless media bed';fixed.add(bed);
+  // Sleeker dark structural subframe rail supporting the media bed & tying into the cast-aluminum platen gusset
+  box(fixed,.96,.15,1.50,-1.70,1.52,.12,palette.housingDark,.018);
 
   // ============================================================================
   // 8. WHITE PLATEN ROLLER, TOOLLESS BEARING LATCH & SERRATED TEAR-OFF BAR
@@ -1304,8 +1347,17 @@ function createPrinter(){
     const gusset=new THREE.Mesh(gussetGeo,housingMat(palette.silver));
     gusset.position.z=.86;gusset.castShadow=true;gusset.receiveShadow=true;
     saddle.add(gusset);
-    // Subtle dark cast relief pocket on outer face of gusset bracket
+    // Subtle dark cast relief pocket + two recessed Torx screws + rear adjustment thumbscrew on cast-aluminum gusset (CAD detail!)
     box(saddle,.14,.42,.012,px+.20,1.20,.976,palette.shellDark,.012);
+    for(const [gx,gy] of [[px+.16,1.44],[px+.30,1.24]]){
+      cylinder(saddle,.032,.010,gx,gy,.985,palette.silver,14);
+      cylinder(saddle,.014,.012,gx,gy,.989,palette.dark,6);
+    }
+    // Small horizontal knurled black stop/adjustment knob protruding slightly rearward from lower gusset
+    const adjKnob=new THREE.Mesh(new THREE.CylinderGeometry(.042,.042,.055,16),housingMat(palette.dark));
+    adjKnob.rotation.z=Math.PI/2;adjKnob.position.set(px+.45,1.08,.91);saddle.add(adjKnob);
+    const adjStem=new THREE.Mesh(new THREE.CylinderGeometry(.016,.016,.06,12),housingMat(palette.silver));
+    adjStem.rotation.z=Math.PI/2;adjStem.position.set(px+.41,1.08,.91);saddle.add(adjStem);
   }
 
   // Output Tear-Off Assembly: authentic vertical folded stainless-steel tear-off plate anchored into front frame
@@ -1354,9 +1406,12 @@ function createPrinter(){
   box(head,1.38,.12,1.478,-.77,-.035,.021,palette.dark,.018);
   // Front protective brushed-steel brow plate
   box(head,.14,.17,1.528,-1.48,-.055,.046,palette.silver,.018);
-  // Rear pivot clamp block on hinge shaft
+  // Rear pivot clamp block on hinge shaft + outer hex pivot screw & upper black latch detent tab (CAD detail!)
   const headClamp=box(head,.24,.26,1.498,-.14,.055,.031,palette.dark,.022);
   headClamp.name='Rear printhead pivot clamp';
+  cylinder(head,.036,.014,-.14,.055,.786,palette.silver,16);
+  cylinder(head,.016,.016,-.14,.055,.790,palette.dark,6);
+  box(head,.18,.075,.12,-.36,.19,.72,palette.dark,.014);
   // Thermal printhead ceramic bar + visible green PCB strip on underside (centered over shifted paper web)
   const thermalFace=box(head,.28,.13,1.52,-1.45,-.145,.04,0x1f2628,.012);
   thermalFace.name='Thin-film thermal printhead ceramic bar';
@@ -1390,43 +1445,65 @@ function createPrinter(){
     yellowSleeve.position.set(0,-.335,0);yellowSleeve.castShadow=true;yellowSleeve.receiveShadow=true;tg.add(yellowSleeve);
   }
 
-  // ---- Printhead-Open Cam Lever (Contoured Black C-Handle + Gold Front Touchpoint Pad) ----
+  // ---- Printhead-Open Cam Lever (CAD-referenced ZT411: smooth circular dark hub, recessed neck screw, concave S-curved handle & chunky yellow finger-pull lobe) ----
   const lever=new THREE.Group();lever.position.set(MECHANICS.leverX,MECHANICS.leverY,1.02);fixed.add(lever);
   lever.name='Printhead-open cam handle';
-  // Machined hub & center hex bolt
-  cylinder(lever,.195,.14,0,0,.02,palette.dark,28);
-  cylinder(lever,.105,.04,0,0,.095,palette.silver,20);
-  cylinder(lever,.048,.045,0,0,.105,palette.dark,6);
-  // Curved ergonomic C-shaped black lever body
-  const gripShape=new THREE.Shape();
-  gripShape.moveTo(-.12,-.12);gripShape.bezierCurveTo(-.18,-.31,-.13,-.47,-.21,-.57);
-  gripShape.bezierCurveTo(-.27,-.67,-.14,-.75,-.04,-.66);
-  gripShape.bezierCurveTo(.12,-.48,.17,-.28,.10,-.14);gripShape.lineTo(-.12,-.12);
-  const grip=new THREE.Mesh(
-    new THREE.ExtrudeGeometry(gripShape,{depth:.13,bevelEnabled:true,bevelSize:.014,bevelThickness:.014,bevelSegments:3,steps:1}),
-    housingMat(palette.dark)
-  );
-  grip.position.z=-.02;grip.castShadow=true;grip.receiveShadow=true;lever.add(grip);
+  // Stepped matte-charcoal circular hub drum & smooth outer cap (no silver center bolt!)
+  cylinder(lever,.215,.11,0,0,0,palette.dark,32);
+  cylinder(lever,.195,.055,0,0,.065,palette.housingDark,32);
+  // Subtle recessed ring groove near edge of circular cap
+  const hubRing=new THREE.Mesh(new THREE.TorusGeometry(.178,.006,8,32),housingMat(palette.dark));
+  hubRing.position.z=.094;lever.add(hubRing);
 
-  // Signature Zebra Gold front-facing ergonomic touchpoint insert
-  const frontEdge=new THREE.CubicBezierCurve(
-    new THREE.Vector2(-.12,-.12),new THREE.Vector2(-.18,-.31),
-    new THREE.Vector2(-.13,-.47),new THREE.Vector2(-.21,-.57)
+  // Sculpted dark ergonomic S-curved handle body with concave front finger scoop & rounded tip
+  const gripShape=new THREE.Shape();
+  gripShape.moveTo(-.07,-.14);
+  // Concave front (-X) finger-scoop contour curving inward then flaring into rounded bottom tip
+  gripShape.bezierCurveTo(-.04,-.26,-.01,-.36,-.08,-.49);
+  gripShape.bezierCurveTo(-.13,-.57,-.12,-.66,-.04,-.67);
+  gripShape.bezierCurveTo(.04,-.68,.11,-.60,.16,-.47);
+  // Smooth convex back (+X) spine sweeping up into the hub
+  gripShape.bezierCurveTo(.22,-.32,.21,-.17,.13,-.05);
+  gripShape.lineTo(-.07,-.14);
+  const grip=new THREE.Mesh(
+    new THREE.ExtrudeGeometry(gripShape,{depth:.095,bevelEnabled:true,bevelSize:.012,bevelThickness:.012,bevelSegments:3,curveSegments:16,steps:1}),
+    housingMat(palette.housingDark)
   );
-  const insertShape=new THREE.Shape(),padPoints=[];
-  for(let i=0;i<=24;i++){
-    const u=THREE.MathUtils.lerp(.20,.98,i/24),point=frontEdge.getPoint(u),tangent=frontEdge.getTangent(u);
-    const outward=new THREE.Vector2(tangent.y,-tangent.x).normalize();padPoints.push({point,outward});
-    const face=point.clone().addScaledVector(outward,.020);
-    if(i===0)insertShape.moveTo(face.x,face.y);else insertShape.lineTo(face.x,face.y);
+  grip.position.z=-.022;grip.castShadow=true;grip.receiveShadow=true;lever.add(grip);
+
+  // Recessed Phillips mounting screw on the handle neck (below-right of hub when closed, upper-middle when rotated up!)
+  cylinder(lever,.044,.010,.068,-.27,.086,palette.dark,18);
+  cylinder(lever,.032,.010,.068,-.27,.090,palette.housingDark,16);
+  box(lever,.038,.009,.005,.068,-.27,.096,palette.dark,.001);
+  box(lever,.009,.038,.005,.068,-.27,.096,palette.dark,.001);
+
+  // Slim uniform-thickness Zebra-Gold concave finger-pull cushion following the exact front contour of the dark handle
+  const frontCurve=new THREE.CurvePath();
+  frontCurve.add(new THREE.CubicBezierCurve(
+    new THREE.Vector2(-.07,-.14),new THREE.Vector2(-.04,-.26),
+    new THREE.Vector2(-.01,-.36),new THREE.Vector2(-.08,-.49)
+  ));
+  frontCurve.add(new THREE.CubicBezierCurve(
+    new THREE.Vector2(-.08,-.49),new THREE.Vector2(-.11,-.54),
+    new THREE.Vector2(-.12,-.58),new THREE.Vector2(-.11,-.61)
+  ));
+  const insertShape=new THREE.Shape(),padPts=[];
+  for(let i=0;i<=28;i++){
+    const u=THREE.MathUtils.lerp(.10,.96,i/28),pt=frontCurve.getPoint(u),tan=frontCurve.getTangent(u);
+    const out=new THREE.Vector2(tan.y,-tan.x).normalize();padPts.push({pt,out});
+    const f=pt.clone().addScaledVector(out,.026);
+    if(i===0)insertShape.moveTo(f.x,f.y);else insertShape.lineTo(f.x,f.y);
   }
-  for(let i=padPoints.length-1;i>=0;i--){
-    const {point,outward}=padPoints[i],seat=point.clone().addScaledVector(outward,-.008);
-    insertShape.lineTo(seat.x,seat.y);
+  for(let i=padPts.length-1;i>=0;i--){
+    const {pt,out}=padPts[i],s=pt.clone().addScaledVector(out,-.006);
+    insertShape.lineTo(s.x,s.y);
   }
   insertShape.closePath();
-  const insert=new THREE.Mesh(new THREE.ExtrudeGeometry(insertShape,{depth:.10,bevelEnabled:false}),housingMat(palette.gold));
-  insert.position.z=-.005;insert.castShadow=true;insert.name='Gold printhead-open handle grip';lever.add(insert);
+  const insert=new THREE.Mesh(
+    new THREE.ExtrudeGeometry(insertShape,{depth:.068,bevelEnabled:true,bevelSize:.004,bevelThickness:.004,bevelSegments:2}),
+    housingMat(palette.gold)
+  );
+  insert.position.z=-.008;insert.castShadow=true;insert.receiveShadow=true;insert.name='Gold printhead-open handle grip';lever.add(insert);
 
   // ============================================================================
   // 10. INSTRUCTION OUTLINES & KINEMATIC STATE UPDATE
@@ -1495,7 +1572,7 @@ function createPrinter(){
     panel.setPausePress(s.pausePress);
 
     const threading=s.step===2;
-    let active=[s.referenceTime<9?(s.cover>.03&&s.cover<.97?['cover']:[]):['head','lever'],['supplyGuide'],['baffle','guideBlocks','head'],['head','lever'],s.referenceTime<75?(s.cover>.03&&s.cover<.97?['cover']:[]):['output']][s.step];
+    let active=[s.referenceTime<9?(s.cover>.03&&s.cover<.97?['cover']:[]):['head','lever'],['supplyGuide'],['baffle','guideBlocks','head'],['head','lever'],s.referenceTime<60.3?(s.cover>.03&&s.cover<.97?['cover']:[]):['output']][s.step];
     if(threading)active=s.stage==='roll'?[]:s.stage==='baffle'?['baffle']:s.stage==='blocks'?['guideBlocks']:s.stage==='head'?['head']:['output'];
     highlight(active,.10);
     panel.pauseCue.visible=s.pauseCue;
@@ -1518,15 +1595,15 @@ function makeMediaPath(radius,feed=0){
   const start=new THREE.Vector3(M.rollX+radius*nx,M.rollY+radius*ny,M.rollZ);
   const tangent=new THREE.Vector3(M.baffleX-M.baffleRadius*nx,M.baffleY-M.baffleRadius*ny,M.rollZ);
   points.push(start,tangent);
-  const startAngle=Math.atan2(-ny,-nx);
+  const startAngle=Math.atan2(-ny,-nx),endAngle=-Math.PI/2-M.guideTilt;
   for(let i=1;i<=32;i++){
-    const a=THREE.MathUtils.lerp(startAngle,-Math.PI/2,i/32);
+    const a=THREE.MathUtils.lerp(startAngle,endAngle,i/32);
     points.push(new THREE.Vector3(M.baffleX+M.baffleRadius*Math.cos(a),M.baffleY+M.baffleRadius*Math.sin(a),M.rollZ));
   }
-  points.push(new THREE.Vector3(M.baffleFlatX,M.guideY,M.rollZ));
-  points.push(new THREE.Vector3(M.guideX+M.guideHalfLength,M.guideY,M.rollZ));
-  const runStart=M.guideX-M.guideHalfLength;
-  points.push(new THREE.Vector3(runStart,M.guideY,M.rollZ));
+  const cosT=Math.cos(M.guideTilt),sinT=Math.sin(M.guideTilt);
+  points.push(new THREE.Vector3(M.guideX+M.guideHalfLength*cosT,M.guideY-M.guideHalfLength*sinT,M.rollZ));
+  const runStart=M.runStartX;
+  points.push(new THREE.Vector3(runStart,M.runStartY,M.rollZ));
   for(let i=1;i<=32;i++){
     const x=THREE.MathUtils.lerp(runStart,M.platenX,i/32);
     points.push(new THREE.Vector3(x,mediaHeightAt(x),M.rollZ));
