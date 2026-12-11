@@ -515,7 +515,7 @@ const {createPrinter,MECHANICS,DIMENSIONS_MM,mediaHeightAt}=(()=>{
 const DIMENSIONS_MM = Object.freeze({ depth:495,width:269,height:324 });
 const CORE_RADIUS=.45,HANGER_HALF=.11,HANGER_Y=2.42;
 const ROLL_SEAT_DROP=Math.sqrt(CORE_RADIUS*CORE_RADIUS-HANGER_HALF*HANGER_HALF)-HANGER_HALF;
-const BAY_CENTER_Z=.140,MEDIA_WIDTH=.96,ROLL_HALF_END=MEDIA_WIDTH/2+.015,LIMITER_RADIUS=.06;
+const BAY_CENTER_Z=.140,MEDIA_WIDTH=.96,ROLL_HALF_END=MEDIA_WIDTH/2+.015,LIMITER_RADIUS=.075;
 const INNER_WALL_FACE=-.636;
 const ROLL_Z=-.595+ROLL_HALF_END;
 const LIMITER_Z=ROLL_Z+ROLL_HALF_END+LIMITER_RADIUS;
@@ -527,7 +527,7 @@ const MECHANICS = Object.freeze({
   innerWallFace:INNER_WALL_FACE,limiterZ:LIMITER_Z,limiterRadius:LIMITER_RADIUS,
   baffleX:-.24,baffleY:1.82,baffleRadius:.33,baffleFlatX:-.60,
   guideX:-.83,guideY:1.49,guideHalfLength:.15,
-  mediaY:1.75,frontX:-2.95,platenX:-2.38,platenRadius:.12,
+  mediaY:1.75,frontX:-2.95,platenX:-2.366,platenRadius:.145,
   headPivotX:-.93,headPivotY:1.98,leverX:-2.38,leverY:2.86
 });
 function mediaHeightAt(x){
@@ -722,7 +722,7 @@ function createPrinter(){
   box(fixed,5.04,.11,2.02,-.05,.46,.32,palette.inner,.015);
   box(fixed,4.65,.028,1.56,-.04,.525,.28,palette.shellDark,.008);
 
-  // ---- Left Side Electronics Access Cover & Industrial Cooling Louvers (strict Z layering) ----
+  // ---- Left Side Electronics Access Cover (strict Z layering) ----
   const leftX=0.10,leftFace=-1.790;
   // Stamped removable side access panel proud by 0.012 (z: -1.790 -> -1.802)
   box(fixed,4.76,2.90,.012,leftX,2.02,leftFace-.006,palette.shell,.004);
@@ -735,16 +735,6 @@ function createPrinter(){
       const scr=cylinder(fixed,.034,.008,sx,sy,leftFace-.016,palette.silver,14);
       const hex=cylinder(fixed,.016,.004,sx,sy,leftFace-.021,palette.dark,6);
       scr.castShadow=false;hex.castShadow=false;
-    }
-  }
-  // Two banks of angled cooling ventilation louvers on the left panel (non-overlapping Z layers)
-  for(const bankY of [1.18,2.62]){
-    // Dark recessed vent backing (z: -1.802 -> -1.807)
-    box(fixed,1.64,.62,.005,1.18,bankY,leftFace-.0145,palette.dark,.002);
-    for(let i=0;i<7;i++){
-      const slat=new THREE.Mesh(new THREE.BoxGeometry(1.56,.040,.024),housingMat(palette.shell));
-      slat.position.set(1.18,bankY-.24+i*.08,leftFace-.021);
-      slat.rotation.x=-.42;fixed.add(slat);
     }
   }
 
@@ -993,14 +983,7 @@ function createPrinter(){
   // ============================================================================
   const wz=MECHANICS.innerWallFace+.003;
 
-  // Cast-aluminum perimeter stiffening ribs & recessed pockets on inner bulkhead (strictly behind rollBack -0.595 & paperZ0 -0.580)
-  const ribCol=0x9ba4a8;
-  box(fixed,4.94,.065,.022,.04,3.44,wz+.008,ribCol,.006);
-  box(fixed,4.94,.065,.022,.04,.60,wz+.008,ribCol,.006);
-  for(const rx of [-2.42,2.48])box(fixed,.065,2.90,.022,rx,2.02,wz+.008,ribCol,.006);
-  // Vertical cast stiffening rib separating supply zone from print mechanism zone
-  box(fixed,.06,2.78,.020,-.52,2.02,wz+.007,ribCol,.005);
-  // Flush low-profile fasteners on inner wall (strictly behind rollBack -0.595)
+  // Flush low-profile fasteners on flat stainless inner bulkhead wall (no raised perimeter ribs to clip platen/media)
   for(const sx of [-2.18,-.68,.55,2.24]){
     for(const sy of [.76,3.28]){
       const bolt=cylinder(fixed,.042,.014,sx,sy,wz+.006,palette.silver,14);
@@ -1018,12 +1001,34 @@ function createPrinter(){
   // 4. MEDIA SUPPLY HANGER & GOLD-ACCENTED MEDIA SUPPLY GUIDE
   // ============================================================================
   const supply=new THREE.Group();root.add(supply);
-  // Heavy circular cast mounting flange + 6 socket bolts behind hanger (strictly behind rollBack -0.595!)
-  cylinder(fixed,.46,.024,MECHANICS.rollX,MECHANICS.hangerY,wz+.011,palette.housingDark,40);
-  cylinder(fixed,.34,.018,MECHANICS.rollX,MECHANICS.hangerY,wz+.023,palette.shell,32);
-  for(let i=0;i<6;i++){
-    const a=i*Math.PI/3;
-    cylinder(fixed,.028,.016,MECHANICS.rollX+.37*Math.cos(a),MECHANICS.hangerY+.37*Math.sin(a),wz+.023,palette.silver,10);
+  // Authentic tall vertical stamped stainless-steel rectangular hanger mounting plate (photo-referenced ZT411, strictly behind rollBack -0.595)
+  {
+    const rx=MECHANICS.rollX,plateY=2.66;
+    // Crisp dark perimeter shadow outline directly behind the rectangular steel plate
+    box(fixed,.96,1.54,.006,rx,plateY,wz+.003,palette.housingDark,.004);
+    // Main tall vertical brushed-stainless mounting plate (front face z = -0.614)
+    box(fixed,.93,1.51,.014,rx,plateY,wz+.012,palette.silver,.006);
+    // Left & right vertical stamped flange seam lines flanking the central channel
+    for(const side of [-1,1]){
+      box(fixed,.012,1.47,.004,rx+side*.34,plateY,wz+.020,palette.housingDark,.001);
+    }
+    // Vertical central stamped guide channel rising above the hanger arm (front face z = -0.601 < rollBack -0.595)
+    box(fixed,.22,.84,.016,rx,2.94,wz+.024,palette.silver,.005);
+    box(fixed,.07,.78,.004,rx,2.94,wz+.033,palette.shellDark,.001);
+    // Root collar bracket framing where the hanger arm joins the rectangular plate
+    box(fixed,.30,.28,.018,rx,MECHANICS.hangerY,wz+.023,palette.silver,.006);
+    // Flush mounting screws along left & right vertical flange edges + two below hanger (all strictly behind -0.595)
+    for(const side of [-1,1]){
+      for(const sy of [2.04,2.66,3.28]){
+        const scr=cylinder(fixed,.026,.008,rx+side*.405,sy,wz+.021,palette.silver,12);
+        const hex=cylinder(fixed,.012,.010,rx+side*.405,sy,wz+.022,palette.dark,6);
+        scr.castShadow=false;hex.castShadow=false;
+      }
+    }
+    for(const sy of [2.16,2.00]){
+      const dot=cylinder(fixed,.018,.006,rx,sy,wz+.020,palette.housingDark,10);
+      dot.castShadow=false;
+    }
   }
   // Stepped heavy-duty hanger arm (fits strictly within +-HANGER_HALF so 3" core seats accurately)
   const hanger=box(supply,.215,.215,MECHANICS.hangerLength,MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.hangerZ,palette.silver,.028);
@@ -1031,30 +1036,24 @@ function createPrinter(){
   // Top saddle wear-strip & underside dark stiffening channel
   box(supply,.15,.022,MECHANICS.hangerLength-.06,MECHANICS.rollX,MECHANICS.hangerY+.102,MECHANICS.hangerZ,palette.dark,.006);
   box(supply,.14,.04,MECHANICS.hangerLength-.12,MECHANICS.rollX,MECHANICS.hangerY-.098,MECHANICS.hangerZ,palette.housingDark,.008);
-  // Mounting bracket flange at inner wall
-  const rollStop=box(supply,.38,.92,.09,MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.innerWallFace-.048,palette.silver,.02);
-  rollStop.name='Supply hanger mounting bracket';
 
   // Authentic machined stainless-steel cylinder media supply guide / limiter (Zebra ZT411 P1058930-042)
   const supplyGuide=new THREE.Group();supplyGuide.position.set(MECHANICS.rollX,MECHANICS.hangerY,MECHANICS.limiterZ);root.add(supplyGuide);
   supplyGuide.name='Media supply roll guide';
-  const limiterHeight=.37-MECHANICS.hangerHalf; // Top at +0.37 cleanly clears 0.45 3" core & roll edge
+  const limiterHeight=.435-MECHANICS.hangerHalf; // Top at +0.435 cleanly clears 0.45 3" core during roll slide-in
   // Subtle dark seating washer + low stepped steel base flange
-  const baseWasher=new THREE.Mesh(new THREE.CylinderGeometry(.066,.066,.008,28),housingMat(palette.dark));
+  const baseWasher=new THREE.Mesh(new THREE.CylinderGeometry(.082,.082,.008,28),housingMat(palette.dark));
   baseWasher.position.set(0,MECHANICS.hangerHalf+.004,0);supplyGuide.add(baseWasher);
-  const baseCollar=new THREE.Mesh(new THREE.CylinderGeometry(.062,.065,.022,28),housingMat(palette.silver));
+  const baseCollar=new THREE.Mesh(new THREE.CylinderGeometry(.078,.081,.022,28),housingMat(palette.silver));
   baseCollar.position.set(0,MECHANICS.hangerHalf+.018,0);baseCollar.castShadow=true;supplyGuide.add(baseCollar);
-  // Main vertical brushed stainless-steel cylindrical guide post (radius 0.058 clears roll outer edge cleanly)
-  const limiter=new THREE.Mesh(new THREE.CylinderGeometry(.058,.058,limiterHeight-.048,32),housingMat(palette.silver));
-  limiter.position.set(0,MECHANICS.hangerHalf+.029+(limiterHeight-.048)/2,0);
+  // Main vertical smooth brushed stainless-steel cylindrical guide post (radius 0.073, snug against roll outer edge)
+  const limiter=new THREE.Mesh(new THREE.CylinderGeometry(.073,.073,limiterHeight-.050,32),housingMat(palette.silver));
+  limiter.position.set(0,MECHANICS.hangerHalf+.029+(limiterHeight-.050)/2,0);
   limiter.castShadow=true;limiter.receiveShadow=true;limiter.name='Stainless steel media supply limiter cylinder';
   supplyGuide.add(limiter);
-  // Subtle machined lathe groove near upper third of metal cylinder
-  const groove=new THREE.Mesh(new THREE.TorusGeometry(.0565,.0042,8,28),housingMat(palette.housingDark));
-  groove.rotation.x=Math.PI/2;groove.position.set(0,MECHANICS.hangerHalf+limiterHeight-.052,0);supplyGuide.add(groove);
   // Chamfered brushed-steel top bevel cap
-  const limiterCap=new THREE.Mesh(new THREE.CylinderGeometry(.044,.058,.020,32),housingMat(palette.silver));
-  limiterCap.position.set(0,MECHANICS.hangerHalf+limiterHeight-.010,0);
+  const limiterCap=new THREE.Mesh(new THREE.CylinderGeometry(.058,.073,.022,32),housingMat(palette.silver));
+  limiterCap.position.set(0,MECHANICS.hangerHalf+limiterHeight-.011,0);
   limiterCap.castShadow=true;limiterCap.name='Chamfered steel limiter top';supplyGuide.add(limiterCap);
   // Clean brushed-metal outer hanger end-cap plate fixed at tip of hanger arm
   box(supply,.215,.215,.030,MECHANICS.rollX,MECHANICS.hangerY,HANGER_END_Z-.015,palette.silver,.016);
@@ -1232,12 +1231,6 @@ function createPrinter(){
   box(guide,.17,.12,.055,0,.035,.065,palette.gold,.018);
   // Tiny grip ribs on gold tab
   for(const rx of [-.04,0,.04])box(guide,.014,.07,.014,rx,.035,.094,palette.goldDark,.003);
-  // Green alignment status LED dot
-  const guideLed=new THREE.Mesh(
-    new THREE.SphereGeometry(.018,10,8),
-    new THREE.MeshStandardMaterial({color:0x66e06b,emissive:0x32bb46,emissiveIntensity:.95})
-  );
-  guideLed.position.set(0,.145,0);guide.add(guideLed);
 
   // ============================================================================
   // 8. WHITE PLATEN ROLLER, TOOLLESS BEARING LATCH & SERRATED TEAR-OFF BAR
@@ -1249,22 +1242,69 @@ function createPrinter(){
     for(let i=0;i<8;i++)ctx.fillRect(i*32,0,4,h);
   });
   const platen=new THREE.Mesh(
-    new THREE.CylinderGeometry(MECHANICS.platenRadius,MECHANICS.platenRadius,1.66,40),
+    new THREE.CylinderGeometry(MECHANICS.platenRadius,MECHANICS.platenRadius,1.56,40),
     new THREE.MeshStandardMaterial({map:platenTex,roughness:.58,metalness:.02})
   );
   platen.rotation.x=Math.PI/2;
-  // Slightly recessed (-0.004) so zero-thickness label web never z-fights against top platen cylinder facets
-  const platenY=MECHANICS.mediaY-MECHANICS.platenRadius-.004;
-  platen.position.set(MECHANICS.platenX,platenY,.10);
+  // Slightly recessed (-0.005) so zero-thickness label web never z-fights against top platen cylinder facets; inner end stops cleanly at inner bulkhead
+  const platenY=MECHANICS.mediaY-MECHANICS.platenRadius-.005;
+  platen.position.set(MECHANICS.platenX,platenY,.15);
   platen.castShadow=true;platen.receiveShadow=true;platen.name='White ZT411 silicone platen roller';
   fixed.add(platen);
   // Steel core shaft + inner drive gear + outer toolless snap-in bearing clip
   cylinder(fixed,.055,1.94,MECHANICS.platenX,platenY,.08,palette.silver,20);
-  // Inner drive gear tucked flush at bulkhead wall (radius 0.112 < platenRadius 0.12 so it never pokes through the label web!)
+  // Inner drive gear tucked flush at bulkhead wall (radius 0.112 < platenRadius so it never pokes through the label web!)
   cylinder(fixed,.112,.036,MECHANICS.platenX,platenY,wz+.022,palette.dark,24);
-  // Outer machined flange & black platen bearing block
-  cylinder(fixed,.155,.045,MECHANICS.platenX,platenY,.97,palette.silver,22);
-  box(fixed,.24,.18,.08,MECHANICS.platenX-.02,platenY-.02,1.02,palette.dark,.02);
+  // Outer machined flange, bronze bearing bushing, dark retainer saddle & vertical steel support column with 2 screws (photo-referenced ZT411)
+  {
+    const px=MECHANICS.platenX,py=platenY,floorY=.515;
+    // Inner machined steel end-collar behind bearing saddle
+    cylinder(fixed,.162,.036,px,py,.945,palette.silver,24);
+    // Dark molded bearing saddle / clamping housing cradling the platen bearing (y: 1.16 -> 1.66)
+    const saddle=new THREE.Group();saddle.name='Platen outer bearing saddle & steel support pillar';fixed.add(saddle);
+    // Upper U-cradle cheeks framing the square bronze bearing bushing on left & right
+    box(saddle,.055,.24,.12,px-.115,py-.015,.995,palette.dark,.010);
+    box(saddle,.055,.24,.12,px+.115,py-.015,.995,palette.dark,.010);
+    // Satin-bronze square bearing block + machined steel bearing race & shaft end
+    box(saddle,.195,.195,.095,px,py,1.005,0xb59b66,.016);
+    cylinder(saddle,.076,.024,px,py,1.056,palette.silver,22);
+    cylinder(saddle,.044,.018,px,py,1.066,palette.housingDark,18);
+    // Lower black bearing housing block directly beneath the bushing (y: 1.15 -> 1.50)
+    box(saddle,.26,.34,.135,px,py-.27,.995,palette.dark,.016);
+    // Centered recessed stainless fastener screw on the black bearing housing
+    cylinder(saddle,.042,.014,px,py-.23,1.066,palette.silver,18);
+    cylinder(saddle,.020,.016,px,py-.23,1.070,palette.dark,6);
+    // Molded lower black clamp lip sitting squarely atop the vertical steel support plate
+    box(saddle,.23,.055,.155,px,1.165,1.00,palette.housingDark,.010);
+
+    // Vertical brushed-stainless support column & front steel mounting plate anchored down to floor pan (y: 0.515 -> 1.14)
+    const colH=1.14-floorY;
+    box(saddle,.19,colH,.10,px,floorY+colH/2,.985,palette.silver,.012);
+    // Front bolted steel retaining plate flush on outer face of support column (z: 1.035 -> 1.061)
+    box(saddle,.215,colH-.02,.026,px,floorY+colH/2,1.048,palette.silver,.006);
+    // Machined bottom base foot flange resting cleanly on the stainless floor pan
+    box(saddle,.28,.042,.17,px,floorY+.021,.985,palette.silver,.008);
+    // Two stainless mounting screws fastening the steel plate (upper & lower, matching reference photo)
+    for(const sy of [1.055,floorY+.075]){
+      cylinder(saddle,.036,.012,px,sy,1.065,palette.silver,16);
+      cylinder(saddle,.017,.014,px,sy,1.069,palette.dark,6);
+    }
+
+    // Cast-aluminum side gusset bracket behind the support pillar tying into the media-bed subframe (zero floating parts!)
+    const gussetShape=new THREE.Shape();
+    gussetShape.moveTo(px+.09,1.52);
+    gussetShape.lineTo(px+.42,1.52);
+    gussetShape.lineTo(px+.42,1.24);
+    gussetShape.lineTo(px+.26,.89);
+    gussetShape.lineTo(px+.09,.89);
+    gussetShape.closePath();
+    const gussetGeo=new THREE.ExtrudeGeometry(gussetShape,{depth:.11,bevelEnabled:true,bevelSize:.008,bevelThickness:.008,bevelSegments:2});
+    const gusset=new THREE.Mesh(gussetGeo,housingMat(palette.silver));
+    gusset.position.z=.86;gusset.castShadow=true;gusset.receiveShadow=true;
+    saddle.add(gusset);
+    // Subtle dark cast relief pocket on outer face of gusset bracket
+    box(saddle,.14,.42,.012,px+.20,1.20,.976,palette.shellDark,.012);
+  }
 
   // Output Tear-Off Assembly: authentic vertical folded stainless-steel tear-off plate anchored into front frame
   const output=new THREE.Group();root.add(output);
@@ -1331,51 +1371,21 @@ function createPrinter(){
   leverAxle.name='Upper toggle pressure bar';
   cylinder(fixed,.21,.06,MECHANICS.leverX,MECHANICS.leverY,wz+.04,palette.housingDark,28);
 
-  // Authentic yellow vertically-fluted/ribbed plastic texture for ZT411 pressure toggle columns
-  const dialTex=ctex(256,128,(ctx,w,h)=>{
-    ctx.fillStyle='#eab526';ctx.fillRect(0,0,w,h);
-    // Crisp vertical recessed groove shading between molded ribs
-    for(let i=0;i<16;i++){
-      const x=i*16;
-      ctx.fillStyle='#c49014';ctx.fillRect(x,0,4,h);
-      ctx.fillStyle='#f4c642';ctx.fillRect(x+5,0,5,h);
-    }
-    // Subtle dark upper collar band with molded pressure setting numbers (1 - 2 - 3 - 4)
-    ctx.fillStyle='rgba(30,35,39,0.72)';ctx.fillRect(0,0,w,26);
-    ctx.fillStyle='#f3c84a';ctx.font='bold 18px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
-    for(let i=0;i<4;i++)ctx.fillText(String(i+1),32+i*64,14);
-  });
-  const dialMat=new THREE.MeshStandardMaterial({map:dialTex,roughness:.40,metalness:.06});
-  const ribMat=housingMat(palette.gold);
-
-  // Two rigid yellow vertically-ribbed plastic printhead pressure toggle columns (fixed length, no springs)
+  // Two rigid printhead pressure toggle columns (photo-referenced ZT411: slimmer smooth black inner cylinder + shorter smooth yellow outer plastic sleeve)
+  const toggleSleeveMat=housingMat(palette.gold);
+  const toggleInnerMat=housingMat(palette.dark);
   for(const pz of [-.38,.60]){
     const tg=new THREE.Group();tg.position.set(0,0,pz);axleRot.add(tg);
     // Upper black clamping collar around toggle bar
     cylinder(tg,.178,.17,0,0,0,palette.dark,24);
-    // Short dark mounting neck beneath collar
-    const neck=new THREE.Mesh(new THREE.CylinderGeometry(.112,.112,.055,22),housingMat(palette.housingDark));
-    neck.position.set(0,-.155,0);tg.add(neck);
-    // Main yellow molded plastic cylinder (y: -0.18 -> -0.63, rigid full height 0.45)
-    const yellowBody=new THREE.Mesh(new THREE.CylinderGeometry(.096,.096,.45,28),dialMat);
-    yellowBody.position.set(0,-.405,0);yellowBody.castShadow=true;yellowBody.receiveShadow=true;tg.add(yellowBody);
-    // 14 raised 3D vertical plastic ribs around circumference for realistic fluted grip (castShadow off for speed)
-    for(let r=0;r<14;r++){
-      const a=r*Math.PI*2/14;
-      const rib=new THREE.Mesh(new THREE.BoxGeometry(.014,.42,.018),ribMat);
-      rib.position.set(Math.cos(a)*.096,-.405,Math.sin(a)*.096);
-      rib.rotation.y=-a;tg.add(rib);
-    }
-    // Top & bottom molded yellow trim rings framing the vertical ribs
-    for(const ry of [-.192,-.618]){
-      const trim=new THREE.Mesh(new THREE.CylinderGeometry(.108,.108,.024,24),ribMat);
-      trim.position.set(0,ry,0);tg.add(trim);
-    }
-    // Lower black rigid pressure foot resting flush on closed printhead (bottom at y = -0.705)
-    const footNeck=new THREE.Mesh(new THREE.CylinderGeometry(.084,.080,.045,20),housingMat(palette.housingDark));
-    footNeck.position.set(0,-.652,0);tg.add(footNeck);
-    const foot=new THREE.Mesh(new THREE.CylinderGeometry(.078,.068,.032,20),housingMat(palette.dark));
-    foot.position.set(0,-.689,0);tg.add(foot);
+    // Slimmer smooth black inner cylinder (y: -0.14 -> -0.679) + bottom chamfer bevel (y: -0.679 -> -0.705) matching supply limiter bevel proportion
+    const innerCyl=new THREE.Mesh(new THREE.CylinderGeometry(.086,.086,.539,28),toggleInnerMat);
+    innerCyl.position.set(0,-.4095,0);innerCyl.castShadow=true;innerCyl.receiveShadow=true;tg.add(innerCyl);
+    const innerBevel=new THREE.Mesh(new THREE.CylinderGeometry(.086,.068,.026,28),toggleInnerMat);
+    innerBevel.position.set(0,-.692,0);innerBevel.castShadow=true;innerBevel.receiveShadow=true;tg.add(innerBevel);
+    // Shorter smooth yellow plastic outer sleeve slipped over the upper-middle portion (y: -0.185 -> -0.485, clearly stepped over inner black cylinder)
+    const yellowSleeve=new THREE.Mesh(new THREE.CylinderGeometry(.108,.108,.30,32),toggleSleeveMat);
+    yellowSleeve.position.set(0,-.335,0);yellowSleeve.castShadow=true;yellowSleeve.receiveShadow=true;tg.add(yellowSleeve);
   }
 
   // ---- Printhead-Open Cam Lever (Contoured Black C-Handle + Gold Front Touchpoint Pad) ----
@@ -1471,7 +1481,9 @@ function createPrinter(){
     // Keep label roll loaded/visible at all times; park far below floor & outside view until installation
     newRoll.group.visible=true;
     if(s.newVisible){
-      newRoll.group.position.set(MECHANICS.rollX,MECHANICS.hangerY-MECHANICS.rollSeatDrop*s.rollSeat,MECHANICS.rollZ+3.1*(1-s.newIn));
+      // Slide horizontally centered between hanger underside and limiter top (+0.16 lift), then drop smoothly onto hanger
+      const rollEntryY=MECHANICS.hangerY+.16;
+      newRoll.group.position.set(MECHANICS.rollX,THREE.MathUtils.lerp(rollEntryY,MECHANICS.rollY,s.rollSeat),MECHANICS.rollZ+3.1*(1-s.newIn));
     }else{
       newRoll.group.position.set(MECHANICS.rollX,-60,40);
     }
