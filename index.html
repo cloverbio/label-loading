@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#eef0ec">
+  <meta name="theme-color" content="#f6f7f5">
   <title>Load new labels</title>
   <link rel="icon" href="data:,">
-  <style>:root{color-scheme:light;font-family:Arial,sans-serif;background:#eef0ec}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}body{background:#eef0ec}#viewport{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;overflow:hidden}#scene{display:block;width:100%;height:100%;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}.controls{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:8px;z-index:4}.controls button{width:44px;height:44px;border-radius:50%;border:1px solid #ffffffbc;background:#ffffffbd;color:#35443d;display:grid;place-items:center;box-shadow:0 2px 12px #26362a0b;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.controls button:hover{background:#fff}.controls button:focus-visible{outline:3px solid #819e53;outline-offset:3px}.controls svg{width:19px;height:19px;fill:currentColor}.play-icon{display:none}.paused .pause-icon{display:none}.paused .play-icon{display:block}.controls button:disabled{opacity:.4;cursor:default}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#eef0ec;pointer-events:none}#loading[hidden],#error[hidden]{display:none}#loading span{height:20px;width:20px;border:2px solid #d1d9cb;border-top-color:#7c9465;border-radius:50%;animation:loading-spin 1s linear infinite}#error{position:absolute;left:8%;right:8%;top:40%;padding:22px;background:#fff;border:1px solid #d1d8cb;border-radius:10px;color:#4e5a51;font-size:14px;line-height:1.6;z-index:8}noscript{position:fixed;inset:40% 10% auto;padding:22px;background:white;z-index:9}@keyframes loading-spin{to{transform:rotate(360deg)}}@media(orientation:portrait){.controls{gap:7px;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))}.controls button{width:42px;height:42px}}@media(prefers-reduced-motion:reduce){#loading span{animation:none}}
+  <style>:root{color-scheme:light;font-family:Arial,sans-serif;background:#f6f7f5}*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}body{background:#f6f7f5}#viewport{position:fixed;inset:0;width:100%;height:100vh;height:100dvh;overflow:hidden}#scene{display:block;width:100%;height:100%;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}.controls{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:8px;z-index:4}.controls button{width:44px;height:44px;border-radius:50%;border:1px solid #ffffffbc;background:#ffffffbd;color:#35443d;display:grid;place-items:center;box-shadow:0 2px 12px #26362a0b;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.controls button:hover{background:#fff}.controls button:focus-visible{outline:3px solid #819e53;outline-offset:3px}.controls svg{width:19px;height:19px;fill:currentColor}.play-icon{display:none}.paused .pause-icon{display:none}.paused .play-icon{display:block}.controls button:disabled{opacity:.4;cursor:default}#loading{position:absolute;inset:0;display:grid;place-items:center;background:#f6f7f5;pointer-events:none}#loading[hidden],#error[hidden]{display:none}#loading span{height:20px;width:20px;border:2px solid #d1d9cb;border-top-color:#7c9465;border-radius:50%;animation:loading-spin 1s linear infinite}#error{position:absolute;left:8%;right:8%;top:40%;padding:22px;background:#fff;border:1px solid #d1d8cb;border-radius:10px;color:#4e5a51;font-size:14px;line-height:1.6;z-index:8}noscript{position:fixed;inset:40% 10% auto;padding:22px;background:white;z-index:9}@keyframes loading-spin{to{transform:rotate(360deg)}}@media(orientation:portrait){.controls{gap:7px;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top))}.controls button{width:42px;height:42px}}@media(prefers-reduced-motion:reduce){#loading span{animation:none}}
 #viewport{cursor:default}#scene{cursor:grab}#scene.is-dragging{cursor:grabbing}.controls button{cursor:pointer}
 </style>
 </head>
@@ -646,12 +646,14 @@ function makeRoll(radius){
     new THREE.MeshStandardMaterial({map:rollWrapTex,color:0xffffff,roughness:.84,metalness:0})
   );
   outer.rotation.x=Math.PI/2;outer.castShadow=true;outer.receiveShadow=false;winding.add(outer);
-  // Bake concentric paper-layer rings onto a single crisp side-face texture (replaces 26 separate TorusGeometry draw calls!)
-  const sidePaperTex=ctex(512,512,(ctx,w,h)=>{
-    ctx.fillStyle='#fbf9ef';ctx.fillRect(0,0,w,h);
-    ctx.strokeStyle='#d7d4c6';ctx.lineWidth=2.4;
-    const cx=w/2,cy=h/2;
-    for(let r=.52;r<rollR-.02;r+=.048){
+  // Bake dense fine concentric wound-paper layers onto a crisp side-face texture (zero extra draw calls!)
+  const sidePaperTex=ctex(1024,1024,(ctx,w,h)=>{
+    ctx.fillStyle='#faf8ee';ctx.fillRect(0,0,w,h);
+    const cx=w/2,cy=h/2,tones=['#ddd8ca','#d1cbbd','#e2ded2','#cbc5b6'];
+    let idx=0;
+    for(let r=.498;r<rollR-.006;r+=.014){
+      ctx.strokeStyle=tones[(idx++*3)%tones.length];
+      ctx.lineWidth=1.5;
       ctx.beginPath();ctx.arc(cx,cy,(r/rollR)*(w/2),0,Math.PI*2);ctx.stroke();
     }
   });
@@ -1342,18 +1344,18 @@ function createPrinter(){
   const head=new THREE.Group();head.position.set(MECHANICS.headPivotX,MECHANICS.headPivotY,.10);root.add(head);
   head.name='Hinged printhead carrier mechanism';
 
-  // Main cast-aluminum printhead carrier plate
-  const headPlate=box(head,1.30,.15,1.66,-.92,.10,0,palette.silver,.024);
+  // Main cast-aluminum printhead carrier plate (starts strictly in front of inner bulkhead wall z = -0.636 -> zero clipping/flicker!)
+  const headPlate=box(head,1.30,.15,1.552,-.92,.10,.054,palette.silver,.024);
   headPlate.name='Cast-aluminum printhead carrier plate';
-  // Machined side stiffening cheeks + dark mounting flanges
-  box(head,1.50,.08,.11,-.78,.205,-.76,palette.silver,.014);
-  box(head,1.50,.08,.11,-.78,.205,.76,palette.silver,.014);
+  // Machined side stiffening cheeks + dark mounting flanges flush with carrier plate edges
+  box(head,1.50,.08,.11,-.78,.205,-.667,palette.silver,.014);
+  box(head,1.50,.08,.11,-.78,.205,.775,palette.silver,.014);
   // Printhead lower heatsink / dark carrier chassis
-  box(head,1.38,.12,1.52,-.77,-.035,0,palette.dark,.018);
+  box(head,1.38,.12,1.478,-.77,-.035,.021,palette.dark,.018);
   // Front protective brushed-steel brow plate
-  box(head,.14,.22,1.62,-1.48,-.03,0,palette.silver,.018);
+  box(head,.14,.17,1.528,-1.48,-.055,.046,palette.silver,.018);
   // Rear pivot clamp block on hinge shaft
-  const headClamp=box(head,.24,.26,1.56,-.14,.055,0,palette.dark,.022);
+  const headClamp=box(head,.24,.26,1.498,-.14,.055,.031,palette.dark,.022);
   headClamp.name='Rear printhead pivot clamp';
   // Thermal printhead ceramic bar + visible green PCB strip on underside (centered over shifted paper web)
   const thermalFace=box(head,.28,.13,1.52,-1.45,-.145,.04,0x1f2628,.012);
@@ -1728,7 +1730,7 @@ function start(){
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.VSMShadowMap;renderer.shadowMap.autoUpdate=false;
-  const scene=new THREE.Scene();scene.background=new THREE.Color(0xeef0ec);
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0xf6f7f5);
   scene.add(new THREE.HemisphereLight(0xffffff,0xa8b0a8,2.15));
   try{
     const pm=new THREE.PMREMGenerator(renderer),env=new THREE.Scene();env.background=new THREE.Color(0xd6dcd7);
@@ -1747,7 +1749,8 @@ function start(){
   const softKey=new THREE.DirectionalLight(0xfffef9,1.10);softKey.position.set(-1.2,10.5,5.8);lightRig.add(softKey,softKey.target);
   const fill=new THREE.DirectionalLight(0xe4eff2,1.35);fill.position.set(4.5,6.2,-4.5);lightRig.add(fill,fill.target);
   const rim=new THREE.DirectionalLight(0xf6f9fa,.75);rim.position.set(6,4,5);lightRig.add(rim,rim.target);
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0xeef0ec,roughness:1}));
+  // Transparent shadow-catcher floor (zero visible plane edge on tall portrait mobile screens, preserves soft studio shadow!)
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(24,24),new THREE.ShadowMaterial({color:0x1f262a,opacity:.11}));
   floor.rotation.x=-Math.PI/2;floor.position.y=-.07;floor.receiveShadow=true;scene.add(floor);
 
   const printer=createPrinter();printer.root.updateMatrixWorld(true);
